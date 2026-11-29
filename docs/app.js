@@ -1,4 +1,5 @@
 const C = window.CFG || {};
+const BASE = (C.url || '').trim().replace(/\/+$/, '').replace(/\/(rest|auth)\/v1.*$/, ''); // tolerate trailing slash / pasted API path
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const live = !!(C.url && C.key && C.email);
 const ls = {
@@ -9,9 +10,10 @@ const ls = {
 const u8 = (s) => Uint8Array.from(atob(s.trim()), (c) => c.charCodeAt(0));
 const b64 = (u) => { let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
 const today = () => new Date().toLocaleDateString('en-CA');
-const me = () => $('#who').value;
+const dev = ls.get('pp-dev') || (() => { const d = crypto.randomUUID(); ls.set('pp-dev', d); return d; })();
+const me = () => dev; // per-device id, only used for "undo mine"
 let key, authPw, manifest, token;
-const S = { letters: new Map(), stk: new Map(), str: new Map(), last: 0 };
+const S = { letters: new Map(), stk: new Map(), str: new Map(), imgs: new Map(), last: 0, dirtyImg: false };
 
 /* ---------- crypto (all in the browser) ---------- */
 async function dec(file, fresh) {
@@ -20,7 +22,7 @@ async function dec(file, fresh) {
   const b = new Uint8Array(await r.arrayBuffer());
   return crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, key, b.slice(12));
 }
-const blob = async (n) => URL.createObjectURL(new Blob([await dec(n + '.enc')], { type: 'image/webp' }));
+const blob = (n) => (blob.c[n] ??= dec(n + '.enc').then((d) => URL.createObjectURL(new Blob([d], { type: 'image/webp' })))); blob.c = {};
 async function encJ(o) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(o))));
@@ -30,6 +32,12 @@ async function encJ(o) {
 async function decJ(s) {
   const b = u8(s);
   return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, key, b.slice(12))));
+}
+const decBytes = (b) => crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, key, b.slice(12));
+async function encB(u) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, u));
+  const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12); return out;
 }
 async function login(pass) {
   const salt = u8(await (await fetch('salt.txt', { cache: 'no-cache' })).text());
@@ -43,7 +51,7 @@ async function login(pass) {
 /* ---------- live sync: an encrypted, append-only log in Supabase ---------- */
 function setSt(t, ok) { const e = $('#liveSt'); if (e) { e.textContent = t; e.style.color = ok ? 'var(--green)' : '#ff8aa1'; } }
 async function lAuth() {
-  const r = await fetch(`${C.url}/auth/v1/token?grant_type=password`, { method: 'POST', headers: { apikey: C.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: C.email, password: authPw }) });
+  const r = await fetch(`${BASE}/auth/v1/token?grant_type=password`, { method: 'POST', headers: { apikey: C.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: C.email, password: authPw }) });
   if (!r.ok) { let m = ''; try { const j = await r.json(); m = j.msg || j.error_description || j.message || ''; } catch {} throw new Error(`login failed (${r.status}) ${m}`); }
   token = (await r.json()).access_token;
 }
@@ -51,7 +59,7 @@ async function lApi(path, opt = {}) {
   let r;
   for (let i = 0; i < 2; i++) {
     if (!token) await lAuth();
-    r = await fetch(`${C.url}/rest/v1/${path}`, { ...opt, headers: { apikey: C.key, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', ...(opt.headers || {}) } });
+    r = await fetch(`${BASE}/rest/v1/${path}`, { ...opt, headers: { apikey: C.key, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', ...(opt.headers || {}) } });
     if (r.status !== 401) return r;
     token = null;
   }
@@ -70,6 +78,7 @@ function apply(o) {
   else if (o.t === 'str') { if (!S.str.has(o.u)) S.str.set(o.u, o); }
   else if (o.t === 'undo') S.str.delete(o.u);
   else if (o.t === 'clr') S.str.clear();
+  else if (o.t === 'img') { S.imgs.set(o.u, o); S.dirtyImg = true; }
 }
 let busy = false;
 async function poll() {
@@ -80,32 +89,86 @@ async function poll() {
     const rows = await r.json(); let bad = 0;
     for (const row of rows) { S.last = row.id; try { apply(await decJ(row.data)); } catch { bad++; } }
     if (rows.length) { redraw(); renderStk(); renderLetters(); }
+    if (S.dirtyImg) { S.dirtyImg = false; grid('gallery'); grid('screenshots'); storageBar(); }
     setSt(bad ? `live: ${bad} items could not be decrypted (different passphrase?)` : 'live ✓ connected', !bad);
   } catch (e) { setSt('live error: ' + e.message, false); } finally { busy = false; }
 }
 
-/* ---------- galleries ---------- */
+/* ---------- private image storage in Supabase (only encrypted bytes) ---------- */
+async function stReq(name, opt) {
+  let r;
+  for (let i = 0; i < 2; i++) {
+    if (!token) await lAuth();
+    r = await fetch(`${BASE}/storage/v1/object/${opt.method ? '' : 'authenticated/'}uploads/${name}`, { ...opt, headers: { apikey: C.key, Authorization: 'Bearer ' + token, ...(opt.headers || {}) } });
+    if (r.ok || (r.status !== 400 && r.status !== 401)) break;
+    token = null;
+  }
+  if (!r.ok) throw new Error(`storage error (${r.status}) ${(await r.text()).slice(0, 120)}`);
+  return r;
+}
+const stGet = async (name) => new Uint8Array(await (await stReq(name, {})).arrayBuffer());
+const stPut = (name, bytes) => stReq(name, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: bytes });
+async function shrink(file, max, q) {
+  const bm = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const k = Math.min(1, max / Math.max(bm.width, bm.height)), c = document.createElement('canvas');
+  c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k);
+  c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
+  return new Promise((r) => c.toBlob(r, 'image/webp', q));
+}
+function mkUp(sec) {
+  const f = document.createElement('form'); f.className = 'up';
+  f.innerHTML = '<input type="file" accept="image/*" required><input placeholder="title (optional)" maxlength="60"><label>frame <input type="color" value="#9b6dff"></label><button>add</button><small></small>';
+  const [file, title, color] = f.querySelectorAll('input'), msg = f.querySelector('small'), btn = f.querySelector('button');
+  f.onsubmit = async (e) => {
+    e.preventDefault(); const fl = file.files[0]; if (!fl) return;
+    if (fl.size > 25e6) { msg.textContent = 'that file is over 25 MB'; return; }
+    btn.disabled = true; msg.textContent = 'resizing, encrypting, uploading…';
+    try {
+      const t = await shrink(fl, 400, .7), big = await shrink(fl, 1600, .8);
+      const id = crypto.randomUUID();
+      const et = await encB(new Uint8Array(await t.arrayBuffer())), eb = await encB(new Uint8Array(await big.arrayBuffer()));
+      await stPut(id + '-t', et); await stPut(id + '-f', eb);
+      const o = { t: 'img', u: crypto.randomUUID(), sec, id, title: title.value.trim() || fl.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' '), date: today(), frame: color.value, mime: big.type || 'image/webp', sz: et.length + eb.length };
+      S.imgs.set(o.u, o); grid(sec); storageBar(); await send(o);
+      f.reset(); msg.textContent = 'added ✓';
+    } catch (err) { msg.textContent = err.message; }
+    btn.disabled = false;
+  };
+  $('#v-' + sec).prepend(f);
+}
+function storageBar() {
+  const up = [...S.imgs.values()].reduce((n, o) => n + (o.sz || 0), 0), mb = (x) => (x / 1048576).toFixed(1);
+  $('#store').value = manifest.used || 0; $('#store2').value = up;
+  $('#storeTxt').textContent = `GitHub files: ${mb(manifest.used || 0)} MB of 1 GB · uploads: ${mb(up)} MB of about 1 GB (encrypted sizes)`;
+}
+
+/* ---------- galleries (her build + anything either of you uploaded) ---------- */
 const ink = (h) => { const n = parseInt(h.slice(1), 16); return (0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255)) > 150 ? '#14101f' : '#fff'; };
+const imgUrl = (it, suf) => (imgUrl.c[it.id + suf] ??= it.up
+  ? stGet(it.id + suf).then(decBytes).then((d) => URL.createObjectURL(new Blob([d], { type: it.mime || 'image/webp' })))
+  : blob(it.id + suf));
+imgUrl.c = {};
 function grid(sec) {
-  const el = $('#g-' + sec), items = manifest[sec];
+  const el = $('#g-' + sec);
+  const items = [...manifest[sec], ...[...S.imgs.values()].filter((o) => o.sec === sec).map((o) => ({ ...o, up: 1 }))].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   el.innerHTML = '';
-  if (!items.length) { el.innerHTML = '<p class="empty">nothing here yet. add something and run the build.</p>'; return; }
+  if (!items.length) { el.innerHTML = '<p class="empty">nothing here yet.</p>'; return; }
   const io = new IntersectionObserver((es) => es.forEach(async (e) => {
     if (!e.isIntersecting) return; io.unobserve(e.target);
-    e.target.src = await blob(e.target.dataset.id + '-t');
+    try { e.target.src = await imgUrl(e.target.itm, '-t'); } catch { e.target.alt = '⚠ could not load'; }
   }), { rootMargin: '200px' });
   for (const it of items) {
-    const b = document.createElement('button');
-    b.className = 'tile'; b.style.background = it.frame || '#9b6dff'; b.style.color = ink(it.frame || '#9b6dff');
-    const im = new Image(); im.alt = it.title; im.dataset.id = it.id;
+    const b = document.createElement('button'), fr = it.frame || '#9b6dff';
+    b.className = 'tile'; b.style.background = fr; b.style.color = ink(fr);
+    const im = new Image(); im.alt = it.title; im.itm = it;
     const cap = document.createElement('div'); cap.className = 'cap';
     cap.innerHTML = '<b></b><small></small>'; cap.firstChild.textContent = it.title; cap.lastChild.textContent = it.date || '';
     b.append(im, cap);
     b.onclick = async () => {
-      $('#lbImg').style.borderColor = it.frame || '#9b6dff';
+      $('#lbImg').style.borderColor = fr;
       $('#lbCap').textContent = [it.title, it.date].filter(Boolean).join(' · ');
       $('#lbImg').src = im.src; $('#lb2').showModal();
-      $('#lbImg').src = await blob(it.id + '-f');
+      try { $('#lbImg').src = await imgUrl(it, '-f'); } catch {}
     };
     el.append(b); io.observe(im);
   }
@@ -156,33 +219,44 @@ $('#size').oninput = (e) => pen.w = +e.target.value;
 $('#undo').onclick = () => { const mine = [...S.str.values()].filter((s) => s.who === me()).at(-1); if (!mine) return; S.str.delete(mine.u); redraw(); send({ t: 'undo', u: mine.u }); };
 $('#clear').onclick = () => { if (!confirm('Clear the whole canvas for both of you?')) return; S.str.clear(); redraw(); send({ t: 'clr' }); };
 
-/* ---------- stickers on the home wall ---------- */
-const wall = $('#wall');
-const place = (el, s) => { el.style.left = s.x + '%'; el.style.top = s.y + '%'; el.style.fontSize = (s.z || 2.4) + 'rem'; el.style.transform = `translate(-50%,-50%) rotate(${s.r || 0}deg)`; };
+/* ---------- stickers: a tray in the corner; a sticker stays on the page where you put it ---------- */
+let curView = 'home';
+const place = (el, s) => { el.style.left = s.x + '%'; el.style.top = s.y + 'px'; el.style.width = (s.z || 6) + 'rem'; el.style.transform = `translate(-50%,-50%) rotate(${s.r || 0}deg)`; };
 function wire(el, u) {
   el.onpointerdown = (e) => { el.setPointerCapture(e.pointerId); el.dragging = true; };
   el.onpointermove = (e) => {
-    if (!el.dragging) return; const r = wall.getBoundingClientRect(), s = S.stk.get(u); if (!s) return;
-    s.x = Math.min(100, Math.max(0, (e.clientX - r.left) / r.width * 100)); s.y = Math.min(100, Math.max(0, (e.clientY - r.top) / r.height * 100)); place(el, s);
+    if (!el.dragging) return; const s = S.stk.get(u); if (!s) return;
+    const r = el.parentElement.getBoundingClientRect();
+    s.x = Math.min(100, Math.max(0, (e.clientX - r.left) / r.width * 100)); s.y = Math.max(0, e.clientY - r.top); place(el, s);
   };
   el.onpointerup = () => { el.dragging = false; const s = S.stk.get(u); if (s) send(s); };
   el.ondblclick = () => { S.stk.delete(u); renderStk(); send({ t: 'stk', u, del: 1 }); };
 }
 function renderStk() {
-  const seen = new Set();
   S.stk.forEach((s, u) => {
-    seen.add(u); let el = wall.querySelector(`[data-u="${u}"]`);
-    if (!el) { el = document.createElement('span'); el.className = 'stk'; el.dataset.u = u; wire(el, u); wall.append(el); }
-    if (!el.dragging) { el.textContent = s.e; place(el, s); }
+    const par = $('#sl-' + (s.v || 'home')); if (!par || !s.i) return;
+    let el = document.querySelector(`.stk[data-u="${u}"]`);
+    if (!el) { el = new Image(); el.className = 'stk'; el.draggable = false; el.alt = ''; el.dataset.u = u; wire(el, u); blob(s.i + '-s').then((x) => { el.src = x; }).catch(() => el.remove()); }
+    if (el.parentElement !== par) par.append(el);
+    if (!el.dragging) place(el, s);
   });
-  [...wall.children].forEach((el) => { if (el.dataset.u && !seen.has(el.dataset.u)) el.remove(); });
+  $$('.stk').forEach((el) => { if (!S.stk.has(el.dataset.u)) el.remove(); });
 }
-$('#palette').innerHTML = ['🌙', '⭐', '🍄', '🐸', '🌿', '💜', '🦋', '🔮', '✨', '🕯️', '🐛', '🍀', '🦉', '🫧'].map((e) => `<button>${e}</button>`).join('');
-$$('#palette button').forEach((b) => b.onclick = () => {
-  if (!live) return;
-  const s = { t: 'stk', u: crypto.randomUUID(), e: b.textContent, x: 25 + Math.random() * 50, y: 25 + Math.random() * 50, r: Math.round(Math.random() * 40 - 20), z: 2.4 };
-  S.stk.set(s.u, s); renderStk(); send(s);
-});
+function buildPalette() {
+  const p = $('#palette'); p.innerHTML = '';
+  if (!manifest.stickers.length) { p.innerHTML = '<small>no stickers yet: put PNGs in content/stickers/ and run the build</small>'; return; }
+  for (const st of manifest.stickers) {
+    const b = document.createElement('button'), im = new Image(); im.alt = 'sticker'; b.append(im); blob(st.id + '-s').then((x) => { im.src = x; });
+    b.onclick = () => {
+      if (!live) return;
+      const vw = $('#v-' + curView), top = vw.getBoundingClientRect().top;
+      const y = Math.min(Math.max(innerHeight * 0.45 - top, 60), Math.max(vw.offsetHeight - 60, 60));
+      const s = { t: 'stk', u: crypto.randomUUID(), v: curView, i: st.id, x: 25 + Math.random() * 50, y, r: Math.round(Math.random() * 30 - 15), z: 6 };
+      S.stk.set(s.u, s); renderStk(); send(s);
+    };
+    p.append(b);
+  }
+}
 
 /* ---------- home + little details ---------- */
 function home() {
@@ -200,9 +274,7 @@ function home() {
     days.push(left ? `${left} days until the birthday 🎂` : 'HAPPY BIRTHDAY 🎂🎉');
   }
   $('#days').textContent = days.join('  ·  ');
-  const mb = (m.used || 0) / 1048576;
-  $('#store').value = m.used || 0;
-  $('#storeTxt').textContent = `${mb.toFixed(1)} MB of 1 GB used by our encrypted files (the repo's history counts a bit too)`;
+  storageBar();
 }
 function fireflies() {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -229,18 +301,19 @@ const title = document.title; document.addEventListener('visibilitychange', () =
 /* ---------- start ---------- */
 function start() {
   $('#gate').hidden = true; $('#app').hidden = false; document.title = 'A Little Place';
-  $('#who').innerHTML = (C.names || ['you', 'me']).map((n) => `<option>${n}</option>`).join('');
-  $('#who').value = ls.get('pp-who') || $('#who option').value; $('#who').onchange = () => ls.set('pp-who', me());
+  $('#lf').value = ls.get('pp-from') || ''; buildPalette();
+  $$('.view').forEach((v) => { const l = document.createElement('div'); l.className = 'slayer'; l.id = 'sl-' + v.id.slice(2); v.append(l); });
+  $('#trayBtn').onclick = () => { const b = $('#trayBox'); b.hidden = !b.hidden; };
   const st = document.createElement('small'); st.id = 'liveSt'; $('header').after(st);
   setSt(live ? 'live: connecting…' : 'live is off: url / key / email in docs/config.js are empty (or the page is cached: press Ctrl+F5)', live);
   home(); grid('gallery'); grid('screenshots'); renderLetters(); fireflies();
-  if (live) { poll(); setInterval(() => { if (!document.hidden) poll(); }, 2500); }
-  else { $('#cvOff').hidden = false; $('#lform').hidden = true; wall.querySelector('.off').hidden = false; $$('#palette button').forEach((b) => b.disabled = true); }
+  if (live) { mkUp('gallery'); mkUp('screenshots'); poll(); setInterval(() => { if (!document.hidden) poll(); }, 2500); }
+  else { $('#cvOff').hidden = false; $('#lform').hidden = true; $('#tray').hidden = true; }
 }
 $('#lform').addEventListener('submit', (e) => {
   e.preventDefault();
-  const o = { t: 'letter', u: crypto.randomUUID(), title: $('#lt').value.trim(), body: $('#lb').value.trim(), from: me(), unlock: $('#lu').value, sent: today() };
-  S.letters.set(o.u, o); renderLetters(); send(o); e.target.reset();
+  const o = { t: 'letter', u: crypto.randomUUID(), title: $('#lt').value.trim(), body: $('#lb').value.trim(), from: $('#lf').value.trim(), unlock: $('#lu').value, sent: today() };
+  S.letters.set(o.u, o); renderLetters(); send(o); ls.set('pp-from', o.from); e.target.reset(); $('#lf').value = o.from;
 });
 async function attempt(pass, remember, silent) {
   const err = $('#err'); err.hidden = true;
@@ -255,7 +328,7 @@ $('#gateForm').addEventListener('submit', (e) => { e.preventDefault(); attempt($
 $$('nav button[data-view]').forEach((b) => b.addEventListener('click', () => {
   $$('nav button').forEach((x) => x.classList.toggle('on', x === b));
   $$('.view').forEach((v) => v.hidden = v.id !== 'v-' + b.dataset.view);
-  if (b.dataset.view === 'canvas') redraw();
+  curView = b.dataset.view; if (curView === 'canvas') redraw();
 }));
 $('#lbClose').onclick = () => $('#lb2').close();
 $('#lb2').addEventListener('click', (e) => { if (e.target.id === 'lb2') $('#lb2').close(); });

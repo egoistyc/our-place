@@ -75,3 +75,17 @@ dialog::backdrop { background: rgba(8, 5, 18, .88); }
 .fall { position: fixed; top: -3rem; z-index: 5; font-size: 2rem; pointer-events: none; animation: fall 3s linear forwards; }
 @keyframes fall { to { transform: translateY(110vh) rotate(360deg); } }
 @media (prefers-reduced-motion: no-preference) { .tile { transition: transform .15s; } }
+
+.stk { max-width: none; height: auto; }
+.palette button img { width: 2.8rem; height: 2.8rem; object-fit: contain; display: block; }
+
+.view { position: relative; }
+.slayer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 3; }
+.stk { pointer-events: auto; }
+#tray { position: fixed; right: 1rem; bottom: 1rem; z-index: 6; display: grid; justify-items: end; gap: .5rem; }
+#trayBtn { background: var(--purple); color: #fff; border: 0; border-radius: 999px; padding: .6rem 1rem; font-family: var(--hand); box-shadow: 0 4px 14px rgba(0,0,0,.5); }
+#trayBox { width: min(18rem, 86vw); max-height: 50vh; overflow: auto; background: var(--panel); border: 2px solid var(--purple); border-radius: 12px; padding: .7rem; }
+.up { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: 1rem; padding: .7rem; border: 2px dashed var(--line); border-radius: 10px; }
+.up input[type=color] { padding: 0; width: 2.2rem; height: 1.8rem; vertical-align: middle; }
+.up button { padding: .4rem .9rem; border: 2px solid var(--green); background: transparent; color: var(--green); border-radius: 6px; font-weight: 700; }
+.up button:disabled { opacity: .5; }
