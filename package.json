@@ -1,0 +1,8 @@
+{
+  "name": "our-place",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node build.mjs", "preview": "serve docs" },
+  "dependencies": { "sharp": "^0.35.5" },
+  "devDependencies": { "serve": "^14.2.4" }
+}

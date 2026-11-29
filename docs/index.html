@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>·</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="ff" aria-hidden="true"></canvas>
+
+<main id="gate">
+  <form id="gateForm">
+    <h1>knock knock</h1>
+    <p>what's the secret?</p>
+    <input id="pass" type="password" placeholder="passphrase" autocomplete="current-password" required>
+    <label class="rem"><input id="remember" type="checkbox"> remember me on this device</label>
+    <button>open</button>
+    <p id="err" role="alert" hidden></p>
+  </form>
+</main>
+
+<div id="app" hidden>
+  <header>
+    <h1 id="logo">A Little Place Between Us</h1>
+    <nav>
+      <button data-view="home" class="on">home</button>
+      <button data-view="gallery">drawings</button>
+      <button data-view="screenshots">nonsense</button>
+      <button data-view="canvas">canvas</button>
+      <button data-view="letters">letters</button>
+      <label class="who">I'm <select id="who"></select></label>
+    </nav>
+  </header>
+
+  <section id="v-home" class="view">
+    <p class="hello" id="hello"></p>
+    <p id="note" class="note"></p>
+    <p id="counts"></p>
+    <p id="days"></p>
+    <div class="store"><progress id="store" max="1073741824" value="0"></progress><small id="storeTxt"></small></div>
+    <h2>our wall</h2>
+    <div id="palette" class="palette"></div>
+    <div id="wall" class="wall"><p class="off" hidden>stickers wake up once live mode is set up (LIVE_SETUP.md)</p></div>
+    <small>tap an emoji to stick it. drag to move. double-click to peel off.</small>
+  </section>
+
+  <section id="v-gallery" class="view" hidden><div id="g-gallery" class="grid"></div></section>
+  <section id="v-screenshots" class="view" hidden><div id="g-screenshots" class="grid"></div></section>
+
+  <section id="v-canvas" class="view" hidden>
+    <div class="tools">
+      <span id="swatches"></span>
+      <input id="size" type="range" min="2" max="30" value="6" aria-label="brush size">
+      <button id="undo">undo mine</button><button id="clear">clear all</button>
+    </div>
+    <canvas id="cv" width="1000" height="640"></canvas>
+    <p class="off" id="cvOff" hidden>the shared canvas wakes up once live mode is set up (LIVE_SETUP.md)</p>
+  </section>
+
+  <section id="v-letters" class="view" hidden>
+    <form id="lform" class="letter">
+      <strong>write a letter</strong>
+      <input id="lt" placeholder="title" required maxlength="80">
+      <textarea id="lb" placeholder="dear…" rows="5" required maxlength="8000"></textarea>
+      <label>seal until <input id="lu" type="date"> <small>(optional)</small></label>
+      <button>send</button>
+    </form>
+    <div id="letters"></div>
+  </section>
+</div>
+
+<dialog id="lb2"><img id="lbImg" alt=""><p id="lbCap"></p><button id="lbClose" aria-label="close">×</button></dialog>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

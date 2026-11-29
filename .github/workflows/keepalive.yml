@@ -1,0 +1,11 @@
+# Pokes Supabase every few days so a free project is less likely to be paused for inactivity.
+# Needs two repo secrets: SUPABASE_URL and SUPABASE_KEY (Settings > Secrets and variables > Actions).
+name: keepalive
+on:
+  schedule: [{ cron: '17 6 */3 * *' }]
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl -s -o /dev/null -w "%{http_code}\n" -H "apikey: ${{ secrets.SUPABASE_KEY }}" "${{ secrets.SUPABASE_URL }}/rest/v1/items?limit=1"

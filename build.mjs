@@ -1,0 +1,130 @@
+// Compresses images, encrypts everything, writes it to docs/data/.
+// Run with:  npm run build
+import { readdir, readFile, writeFile, mkdir, stat, access, unlink } from 'node:fs/promises';
+import { createHash, randomBytes, pbkdf2Sync, createCipheriv, createDecipheriv } from 'node:crypto';
+import path from 'node:path';
+import readline from 'node:readline/promises';
+import sharp from 'sharp';
+
+const ITER = 600000;
+const DATA = 'docs/data';
+const IMG = /\.(jpe?g|png|webp|gif|bmp|tiff?)$/i;
+const sha = (b) => createHash('sha256').update(b).digest('hex').slice(0, 20);
+const exists = (p) => access(p).then(() => true, () => false);
+
+// ---- passphrase + key ----
+let pass = process.env.PASSPHRASE;
+if (!pass) {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  pass = await rl.question('Passphrase (the one you will share with him): ');
+  rl.close();
+}
+if (pass.length < 12) { console.error('Too short. Use 4+ random words (12+ characters).'); process.exit(1); }
+
+await mkdir(DATA, { recursive: true });
+const saltFile = 'docs/salt.txt';
+if (!(await exists(saltFile))) await writeFile(saltFile, randomBytes(16).toString('base64'));
+const salt = Buffer.from((await readFile(saltFile, 'utf8')).trim(), 'base64');
+const km = pbkdf2Sync(pass, salt, ITER, 64, 'sha256'); // first 32 bytes = encryption key, last 32 = shared Supabase password
+const key = km.subarray(0, 32);
+const authPw = km.subarray(32).toString('hex');
+
+const encrypt = (buf) => {
+  const iv = randomBytes(12);
+  const c = createCipheriv('aes-256-gcm', key, iv);
+  const ct = Buffer.concat([c.update(buf), c.final()]);
+  return Buffer.concat([iv, ct, c.getAuthTag()]); // iv | ciphertext | tag
+};
+const decrypt = (buf) => {
+  const d = createDecipheriv('aes-256-gcm', key, buf.subarray(0, 12));
+  d.setAuthTag(buf.subarray(buf.length - 16));
+  return Buffer.concat([d.update(buf.subarray(12, buf.length - 16)), d.final()]);
+};
+
+// If a site already exists, make sure this is the same passphrase.
+const manifestFile = `${DATA}/manifest.enc`;
+let oldManifest = null;
+if (await exists(manifestFile)) {
+  try { oldManifest = decrypt(await readFile(manifestFile)).toString(); }
+  catch {
+    console.error('\nThis passphrase does not match the existing site.\n' +
+      'If you want a NEW passphrase, delete docs/salt.txt and everything inside docs/data/, then run again.');
+    process.exit(1);
+  }
+}
+
+// ---- helpers ----
+const used = new Set(['manifest.enc']);
+async function ensure(name, make) {
+  used.add(`${name}.enc`);
+  const out = `${DATA}/${name}.enc`;
+  if (await exists(out)) return;            // already built: skip (keeps git small)
+  await writeFile(out, encrypt(await make()));
+  console.log('  + ' + name);
+}
+
+async function images(section) {
+  const dir = `content/${section}`;
+  await mkdir(dir, { recursive: true });
+  const metaFile = `content/${section}.json`;   // edit this file: title, date, frame colour per image
+  const meta = (await exists(metaFile)) ? JSON.parse(await readFile(metaFile, 'utf8')) : {};
+  const items = [];
+  for (const f of (await readdir(dir)).filter((f) => IMG.test(f))) {
+    const p = path.join(dir, f);
+    const src = await readFile(p);
+    const st = await stat(p);
+    const id = sha(src);
+    const base = () => sharp(src).rotate();
+    await ensure(`${id}-t`, () => base().resize({ width: 400, withoutEnlargement: true }).webp({ quality: 70 }).toBuffer());
+    await ensure(`${id}-f`, () => base().resize({ width: 1600, withoutEnlargement: true }).webp({ quality: 80 }).toBuffer());
+    const m = (meta[f] ??= { title: path.parse(f).name.replace(/[-_]+/g, ' '), date: new Date(st.mtimeMs).toISOString().slice(0, 10), frame: '#9b6dff' });
+    items.push({ id, title: m.title, date: m.date, frame: m.frame });
+  }
+  await writeFile(metaFile, JSON.stringify(meta, null, 2));
+  return items.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+async function stickers() {
+  const dir = 'content/stickers';
+  await mkdir(dir, { recursive: true });
+  const items = [];
+  for (const f of (await readdir(dir)).filter((f) => IMG.test(f))) {
+    const src = await readFile(path.join(dir, f)); const id = sha(src);
+    await ensure(`${id}-s`, () => sharp(src).resize({ width: 320, height: 320, fit: 'inside', withoutEnlargement: true }).webp({ quality: 85, alphaQuality: 100 }).toBuffer());
+    items.push({ id });
+  }
+  return items;
+}
+
+async function letters() {
+  const dir = 'content/letters';
+  const items = [];
+  for (const f of (await readdir(dir)).filter((f) => f.endsWith('.txt'))) {
+    const raw = (await readFile(path.join(dir, f), 'utf8')).replace(/\r/g, '');
+    const [head, ...rest] = raw.split(/\n---\n/);
+    const meta = Object.fromEntries(head.split('\n').filter((l) => l.includes(':'))
+      .map((l) => [l.slice(0, l.indexOf(':')).trim(), l.slice(l.indexOf(':') + 1).trim()]));
+    const id = sha(raw) + '-l';
+    await ensure(id, async () => Buffer.from(rest.join('\n---\n').trim()));
+    items.push({ id, title: meta.title || path.parse(f).name, from: meta.from || '', unlock: meta.unlock || '' });
+  }
+  return items.sort((a, b) => (b.unlock || '').localeCompare(a.unlock || ''));
+}
+
+// ---- build ----
+console.log('Building…');
+const content = {
+  gallery: await images('gallery'),
+  screenshots: await images('screenshots'),
+  letters: await letters(),
+  stickers: await stickers(),
+};
+let usedBytes = 0;
+for (const f of used) if (f !== 'manifest.enc') usedBytes += (await stat(`${DATA}/${f}`)).size;
+content.used = usedBytes;
+const manifest = JSON.stringify(content);
+if (manifest !== oldManifest) await writeFile(manifestFile, encrypt(Buffer.from(manifest)));
+
+for (const f of await readdir(DATA)) if (!used.has(f)) await unlink(`${DATA}/${f}`); // remove stale files
+console.log('Done. Now: npm run preview  (then git commit + push)');
+console.log('\nShared Supabase account password (only needed once, see LIVE_SETUP.md):\n' + authPw);

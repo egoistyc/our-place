@@ -1,0 +1,41 @@
+# Turning on live features (canvas, stickers, his letters)
+
+Everything saved there is encrypted in the browser first. Supabase only stores scrambled text.
+Skip this file and the rest of the site still works; the live parts just stay switched off.
+
+1. Create a free account + project at supabase.com (no card). Pick any region near you.
+2. **Authentication > Sign In / Providers**: turn OFF "Allow new users to sign up".
+3. **SQL Editor**: paste this and run it.
+
+```sql
+create table public.items (
+  id bigint generated always as identity primary key,
+  data text not null check (length(data) < 200000),
+  created_at timestamptz default now()
+);
+alter table public.items enable row level security;
+create policy "read"  on public.items for select to authenticated using (true);
+create policy "write" on public.items for insert to authenticated with check (true);
+grant select, insert on public.items to authenticated;
+```
+
+3b. **SQL Editor** again: add private storage for uploaded images (run this too).
+
+```sql
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('uploads', 'uploads', false, 10485760, array['application/octet-stream'])
+on conflict (id) do update set public = false, file_size_limit = 10485760, allowed_mime_types = array['application/octet-stream'];
+create policy "uploads read" on storage.objects for select to authenticated using (bucket_id = 'uploads');
+create policy "uploads add"  on storage.objects for insert to authenticated with check (bucket_id = 'uploads');
+```
+
+4. Run `npm run build` (enter your site passphrase). At the end it prints a long **"Shared Supabase account password"**. Copy it.
+5. **Authentication > Users > Add user > Create new user**: email `us@example.com` (any address works),
+   password = the long value from step 4, tick "Auto Confirm User".
+6. **Project Settings > API**: copy the Project URL and the anon/publishable key.
+7. Put url, key and the email into `docs/config.js` (and change `names`, add `since` / `birthday`).
+8. `npm run preview`, unlock, open the canvas, draw. Open the site in a second browser to see it sync (about 2 seconds).
+
+Keep-alive (optional): add repo secrets SUPABASE_URL and SUPABASE_KEY so `.github/workflows/keepalive.yml`
+can ping the project. Opening the site regularly also counts as activity.
+Never put a `service_role` key anywhere in this project.
