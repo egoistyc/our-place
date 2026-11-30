@@ -159,7 +159,7 @@ function grid(sec) {
   }), { rootMargin: '200px' });
   for (const it of items) {
     const b = document.createElement('button'), fr = it.frame || '#9b6dff';
-    b.className = 'tile'; b.style.background = fr; b.style.color = ink(fr);
+    b.className = 'tile'; b.style.backgroundColor = fr; b.style.color = ink(fr);
     const im = new Image(); im.alt = it.title; im.itm = it;
     const cap = document.createElement('div'); cap.className = 'cap';
     cap.innerHTML = '<b></b><small></small>'; cap.firstChild.textContent = it.title; cap.lastChild.textContent = it.date || '';
@@ -174,34 +174,94 @@ function grid(sec) {
   }
 }
 
-/* ---------- letters ---------- */
+/* ---------- stuff: gift boxes (letters, a download, a wordle, ...) ---------- */
+const BOX = (c) => `<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="8" y="26" width="48" height="30" rx="3" fill="${c}" stroke="#2a1b4d" stroke-width="2"/><rect x="5" y="18" width="54" height="11" rx="3" fill="${c}" stroke="#2a1b4d" stroke-width="2"/><rect x="28" y="18" width="8" height="38" fill="#fff" opacity=".85"/><path d="M32 18c-4-12-18-10-14-2 2 4 10 3 14 2zM32 18c4-12 18-10 14-2-2 4-10 3-14 2z" fill="#fff" stroke="#2a1b4d" stroke-width="2"/></svg>`;
+const BOXC = ['#b79cff', '#9fd8c4', '#f2b6d9', '#ffd89a', '#9cc4ff'];
+const ENV = '<svg viewBox="0 0 200 150" aria-hidden="true"><rect x="5" y="15" width="190" height="125" rx="4" fill="#f3ecd9" stroke="#d3c7a8" stroke-width="2"/><path d="M5 140 82 78M195 140 118 78" stroke="#d3c7a8" stroke-width="2" fill="none"/><path d="M5 15 100 90 195 15z" fill="#efe6cf" stroke="#d3c7a8" stroke-width="2"/><path d="M100 68c10-1 18 6 17 16s-9 18-18 17-17-8-17-17 8-15 18-16z" fill="#a37be8" stroke="#7b52c9" stroke-width="2"/><text x="100" y="92" text-anchor="middle" font-size="17" fill="#eadfff">♡</text></svg>';
+let wKey = null;
+function gifts() {
+  return [
+    ...manifest.gifts.map((g) => ({ ...g, kind: g.type, body: g.text })),
+    ...manifest.letters.map((l) => ({ kind: 'letter', title: l.title, from: l.from, unlock: l.unlock, file: l.id })),
+    ...[...S.letters.values()].map((l) => ({ kind: 'letter', title: l.title, from: l.from, unlock: l.unlock, sent: l.sent, body: l.body })),
+  ];
+}
 function renderLetters() {
-  const el = $('#letters'), t = today();
-  const all = [...manifest.letters, ...S.letters.values()].sort((a, b) => (b.unlock || b.sent || '').localeCompare(a.unlock || a.sent || ''));
-  el.innerHTML = '';
-  if (!all.length) el.innerHTML = '<p class="empty">no letters yet.</p>';
-  for (const l of all) {
-    if (l.unlock && l.unlock > t) {
-      const d = document.createElement('div'); d.className = 'letter locked';
-      d.innerHTML = '<span></span><small></small>';
-      d.children[0].textContent = '🔒 ' + l.title; d.children[1].textContent = 'opens on ' + l.unlock;
-      el.append(d); continue;
+  const el = $('#inv'), t = today(); el.innerHTML = '';
+  gifts().forEach((g, i) => {
+    const sealed = g.unlock && g.unlock > t, b = document.createElement('button');
+    b.className = 'slot' + (sealed ? ' sealed' : ''); b.title = g.title;
+    b.innerHTML = BOX(BOXC[i % BOXC.length]) + '<span></span>'; b.lastChild.textContent = (sealed ? '🔒 ' : '') + g.title;
+    b.onclick = () => openGift(g, sealed); el.append(b);
+  });
+}
+function openGift(g, sealed) {
+  removeEventListener('keydown', wKey);
+  const v = $('#gift'); v.hidden = false; v.innerHTML = '<button class="x2" aria-label="close">×</button><h3></h3><div class="gb"></div>';
+  v.querySelector('h3').textContent = g.title;
+  v.querySelector('.x2').onclick = () => { v.hidden = true; removeEventListener('keydown', wKey); };
+  const gb = v.querySelector('.gb');
+  if (sealed) gb.textContent = '🔒 this one opens on ' + g.unlock;
+  else if (g.kind === 'letter') letter(g, gb);
+  else if (g.kind === 'download') dl(g, gb);
+  else if (g.kind === 'wordle') wordle(g, gb);
+  else gb.textContent = 'still empty… maybe later 🎁';
+  v.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function letter(g, gb) {
+  gb.innerHTML = '<button class="env" aria-label="open the letter">' + ENV + '<small>tap to open</small></button><div class="paper" hidden><div class="pb"></div><small></small></div>';
+  gb.querySelector('.env').onclick = async () => {
+    gb.querySelector('.env').hidden = true; const p = gb.querySelector('.paper'); p.hidden = false;
+    p.querySelector('.pb').textContent = g.body ?? new TextDecoder().decode(await dec(g.file + '.enc'));
+    p.querySelector('small').textContent = [g.from && 'from ' + g.from, g.sent || g.unlock].filter(Boolean).join(' · ');
+  };
+}
+function dl(g, gb) {
+  gb.innerHTML = '<p class="gn"></p><img class="pv" alt=""><button class="btn">download</button>';
+  gb.querySelector('.gn').textContent = g.note || '';
+  const im = gb.querySelector('img'); let url; im.onerror = () => { im.hidden = true; };
+  const ready = (async () => { url = URL.createObjectURL(new Blob([await dec(g.id + '.enc')], { type: g.mime || 'application/octet-stream' })); im.src = url; })();
+  gb.querySelector('.btn').onclick = async () => { await ready; const a = document.createElement('a'); a.href = url; a.download = g.name; a.click(); };
+}
+function wordle(g, gb) {
+  const w = (g.word || '').toLowerCase().replace(/[^a-z]/g, ''), N = w.length, MAX = 6, sk = 'pp-w-' + g.title;
+  if (!N) { gb.textContent = 'no word set yet (edit content/gifts.json)'; return; }
+  let gs = []; try { gs = JSON.parse(ls.get(sk) || '[]'); } catch {} let cur = '';
+  const score = (x) => { const r = Array(N).fill(0), left = {}; for (let i = 0; i < N; i++) { if (x[i] === w[i]) r[i] = 2; else left[w[i]] = (left[w[i]] || 0) + 1; } for (let i = 0; i < N; i++) if (!r[i] && left[x[i]] > 0) { r[i] = 1; left[x[i]]--; } return r; };
+  const won = () => gs.includes(w), over = () => won() || gs.length >= MAX;
+  gb.innerHTML = '<p class="gn"></p><div class="wg"></div><div class="kb"></div><p class="wm"></p>';
+  gb.querySelector('.gn').textContent = g.hint || `${N} letters, ${MAX} tries`;
+  const grid = gb.querySelector('.wg'), kb = gb.querySelector('.kb'), msg = gb.querySelector('.wm');
+  const press = (k) => {
+    if (over()) return; msg.textContent = '';
+    if (k === 'Enter') { if (cur.length === N) { gs.push(cur); cur = ''; ls.set(sk, JSON.stringify(gs)); } else msg.textContent = `need ${N} letters`; }
+    else if (k === 'Backspace') cur = cur.slice(0, -1);
+    else if (/^[a-z]$/i.test(k) && cur.length < N) cur += k.toLowerCase();
+    draw();
+  };
+  function draw() {
+    grid.innerHTML = ''; kb.innerHTML = ''; const best = {};
+    for (let i = 0; i < MAX; i++) {
+      const row = document.createElement('div'); row.className = 'wr';
+      const x = gs[i] ?? (i === gs.length ? cur : ''), sc = gs[i] ? score(gs[i]) : null;
+      for (let j = 0; j < N; j++) { const c = document.createElement('div'); c.className = 'wc' + (sc ? ' c' + sc[j] : ''); c.textContent = x[j] || ''; row.append(c); if (sc) best[x[j]] = Math.max(best[x[j]] ?? 0, sc[j]); }
+      grid.append(row);
     }
-    const d = document.createElement('details'); d.className = 'letter';
-    d.innerHTML = '<summary><span></span><small></small></summary><div class="body"></div>';
-    d.querySelector('span').textContent = l.title;
-    d.querySelector('small').textContent = [l.from && 'from ' + l.from, l.sent || l.unlock].filter(Boolean).join(' · ');
-    d.addEventListener('toggle', async () => {
-      const body = d.querySelector('.body');
-      if (d.open && !body.textContent) body.textContent = l.body ?? new TextDecoder().decode(await dec(l.id + '.enc'));
-    });
-    el.append(d);
+    for (const r of ['qwertyuiop', 'asdfghjkl', '<zxcvbnm>']) {
+      const d = document.createElement('div'); d.className = 'wr';
+      for (const ch of r) { const b = document.createElement('button'); b.type = 'button'; b.className = 'wk' + (best[ch] !== undefined ? ' c' + best[ch] : ''); b.textContent = ch === '<' ? '⏎' : ch === '>' ? '⌫' : ch; b.onclick = () => press(ch === '<' ? 'Enter' : ch === '>' ? 'Backspace' : ch); d.append(b); }
+      kb.append(d);
+    }
+    if (won()) msg.textContent = g.reward || 'you got it! 💜';
+    else if (gs.length >= MAX) { msg.textContent = `out of tries. the word was “${w}”. `; const b = document.createElement('button'); b.className = 'btn'; b.textContent = 'try again'; b.onclick = () => { gs = []; cur = ''; ls.set(sk, '[]'); draw(); }; msg.append(b); }
   }
+  wKey = (e) => { if (e.ctrlKey || e.metaKey || e.altKey || e.target.matches('input,textarea')) return; press(e.key); };
+  addEventListener('keydown', wKey); draw();
 }
 
 /* ---------- shared canvas ---------- */
 const cv = $('#cv'), cx = cv.getContext('2d');
-const pen = { c: '#9b6dff', w: 6 }; let cur = null;
+const pen = { c: '#1b1330', w: 6 }; let cur = null;
 function drawStroke(s) {
   cx.strokeStyle = s.c; cx.lineWidth = s.w; cx.lineCap = cx.lineJoin = 'round'; cx.beginPath();
   s.p.forEach(([x, y], i) => (i ? cx.lineTo(x, y) : cx.moveTo(x, y)));
@@ -213,11 +273,19 @@ const pt = (e) => { const r = cv.getBoundingClientRect(); return [Math.round((e.
 cv.onpointerdown = (e) => { if (!live) return; cv.setPointerCapture(e.pointerId); cur = { t: 'str', u: crypto.randomUUID(), c: pen.c, w: pen.w, who: me(), p: [pt(e)] }; };
 cv.onpointermove = (e) => { if (!cur) return; const p = pt(e), l = cur.p.at(-1); if (Math.hypot(p[0] - l[0], p[1] - l[1]) < 3) return; cur.p.push(p); redraw(); drawStroke(cur); };
 cv.onpointerup = () => { if (!cur) return; const s = cur; cur = null; S.str.set(s.u, s); redraw(); send(s); };
-$('#swatches').innerHTML = ['#9b6dff', '#5fe3a1', '#ece6ff', '#ff8aa1', '#ffd84d', '#5aa9ff'].map((c, i) => `<button class="sw${i ? '' : ' on'}" style="background:${c}" data-c="${c}" aria-label="colour ${c}"></button>`).join('');
+$('#swatches').innerHTML = ['#1b1330', '#7b6f95', '#b9b0cf', '#ff7ea8', '#ff9fd0', '#ffc2e0', '#ffd88a', '#fff08a', '#a6ea8b', '#8ceac8', '#7fb5ff', '#9b8cff', '#c9a2ff', '#ffffff'].map((c, i) => `<button class="sw${i ? '' : ' on'}" style="background:${c}" data-c="${c}" aria-label="colour ${c}"></button>`).join('');
 $$('.sw').forEach((b) => b.onclick = () => { pen.c = b.dataset.c; $$('.sw').forEach((x) => x.classList.toggle('on', x === b)); });
 $('#size').oninput = (e) => pen.w = +e.target.value;
 $('#undo').onclick = () => { const mine = [...S.str.values()].filter((s) => s.who === me()).at(-1); if (!mine) return; S.str.delete(mine.u); redraw(); send({ t: 'undo', u: mine.u }); };
 $('#clear').onclick = () => { if (!confirm('Clear the whole canvas for both of you?')) return; S.str.clear(); redraw(); send({ t: 'clr' }); };
+
+$('#paintTab').onclick = () => { $('#paint').classList.toggle('open'); redraw(); };
+$('#paintX').onclick = () => $('#paint').classList.remove('open');
+$('#save').onclick = () => {
+  const c = document.createElement('canvas'); c.width = 1000; c.height = 640;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 1000, 640); x.drawImage(cv, 0, 0);
+  c.toBlob((b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'our-drawing-' + today() + '.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }, 'image/png');
+};
 
 /* ---------- stickers: a tray in the corner; a sticker stays on the page where you put it ---------- */
 let curView = 'home';
@@ -308,7 +376,7 @@ function start() {
   setSt(live ? 'live: connecting…' : 'live is off: url / key / email in docs/config.js are empty (or the page is cached: press Ctrl+F5)', live);
   home(); grid('gallery'); grid('screenshots'); renderLetters(); fireflies();
   if (live) { mkUp('gallery'); mkUp('screenshots'); poll(); setInterval(() => { if (!document.hidden) poll(); }, 2500); }
-  else { $('#cvOff').hidden = false; $('#lform').hidden = true; $('#tray').hidden = true; }
+  else { $('#paint').hidden = true; $('#lform').closest('details').hidden = true; $('#tray').hidden = true; }
 }
 $('#lform').addEventListener('submit', (e) => {
   e.preventDefault();

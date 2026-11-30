@@ -1,11 +1,10 @@
 // Edit freely. This file is public, so never put secrets here (the anon key is meant to be public).
 window.CFG = {
   // Fill these in after LIVE_SETUP.md. Leave empty and the live features simply stay switched off.
-  url: 'https://nntmwtdyxpacbvrjclsv.supabase.co/rest/v1/',     // e.g. 'https://abcdxyz.supabase.co'
-  key: 'sb_publishable_4W7vsMnCJXpML9WFV3H5gg_Ac7e4N4p',     // the "anon" / "publishable" key
-  email: 'vilozel@gmail.com',   // the shared account email you create in Supabase (any address, e.g. 'us@example.com')
+  url: '',     // e.g. 'https://abcdxyz.supabase.co'
+  key: '',     // the "anon" / "publishable" key
+  email: '',   // the shared account email you create in Supabase (any address, e.g. 'us@example.com')
 
-  names: ['you', 'me'],      // the two names shown in the "I'm" dropdown. CHANGE THESE
   since: '',                 // optional: 'YYYY-MM-DD' shows "N days of us"
   birthday: '',              // optional: 'MM-DD' shows a countdown
   notes: [                   // one is shown per day on the home page. Add your in-jokes!
