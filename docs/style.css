@@ -109,3 +109,22 @@ dialog::backdrop { background: rgba(14, 8, 30, .88); }
 #swatches { display: grid; grid-template-columns: repeat(7, 1.7rem); gap: 3px; } .sw { aspect-ratio: 1; border: 2px solid #8e7ac8; border-radius: 4px; padding: 0; } .sw.on { outline: 2px solid var(--ink); }
 .fall { position: fixed; top: -3rem; z-index: 9; font-size: 2rem; pointer-events: none; animation: fall 3s linear forwards; }
 @keyframes fall { to { transform: translateY(110vh) rotate(360deg); } }
+
+/* your own decoration images (content/decor/) override the defaults above */
+.slot img { width: 68%; height: auto; align-self: center; object-fit: contain; } .env img { width: 100%; filter: drop-shadow(0 4px 6px rgba(0,0,0,.3)); }
+.has-bg-tile body { background: var(--d-bg-tile) 0 0 / auto, var(--bg); }
+.has-bg body { background: var(--d-bg) center / cover fixed, var(--bg); }
+.has-window .wbody { background: var(--d-window) center / cover, var(--paper); }
+.has-titlebar .tb { background: var(--d-titlebar) center / 100% 100% no-repeat; }
+.has-lace-top .valance { height: 34px; background: var(--d-lace-top) 0 0 / auto 100% repeat-x; }
+.has-lace-top .valance::before, .has-lace-top .valance::after { display: none; }
+.lacebot { display: none; } .has-lace-bottom .lacebot { display: block; height: 34px; background: var(--d-lace-bottom) 0 0 / auto 100% repeat-x; }
+.has-paper .paper { background: var(--d-paper) center / cover; }
+.has-frame .tile { background: none !important; border: 0; box-shadow: none; padding: var(--finset, 14%) var(--finset, 14%) calc(var(--finset, 14%) * .7); }
+.has-frame .tile::after { inset: 0; border: 0; border-radius: 0; background: var(--d-frame) center / 100% 100% no-repeat; }
+.has-frame .cap { color: var(--ink) !important; }
+
+.pw { display: flex; gap: .4rem; } .pw input { flex: 1; min-width: 0; }
+#gateForm #peek { padding: .3rem .7rem; font-weight: 400; box-shadow: none; border-radius: 8px; background: #fff; }
+nav #lock { margin-left: auto; background: transparent; border-style: dashed; font-size: .9rem; }
+#loadErr { color: #fff; }

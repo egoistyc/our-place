@@ -118,6 +118,23 @@ async function gifts() {
   return list;
 }
 
+const DECOR = ['bg', 'bg-tile', 'window', 'titlebar', 'lace-top', 'lace-bottom', 'bow', 'frame', 'envelope', 'giftbox', 'paper'];
+async function decor() {
+  const dir = 'content/decor';                 // drop decoration images here, named exactly like the list above
+  await mkdir(dir, { recursive: true });
+  const readme = `${dir}/README.txt`;
+  if (!(await exists(readme))) await writeFile(readme, 'Name your images exactly like this (png, jpg or webp), then run: npm run build\n\n' + DECOR.join('\n') + '\n');
+  const out = {};
+  for (const f of (await readdir(dir)).filter((f) => IMG.test(f))) {
+    const name = path.parse(f).name.toLowerCase();
+    if (!DECOR.includes(name)) { console.log(`  ! decor: "${f}" is not a known name, ignored (known: ${DECOR.join(', ')})`); continue; }
+    const src = await readFile(path.join(dir, f)), id = sha(src), cap = name === 'bg' ? 1920 : name === 'bg-tile' ? 600 : 1400;
+    await ensure(`${id}-d`, () => sharp(src).resize({ width: cap, withoutEnlargement: true }).webp({ quality: 85, alphaQuality: 100 }).toBuffer());
+    out[name] = id;
+  }
+  return out;
+}
+
 async function letters() {
   const dir = 'content/letters';
   const items = [];
@@ -141,6 +158,7 @@ const content = {
   letters: await letters(),
   stickers: await stickers(),
   gifts: await gifts(),
+  decor: await decor(),
 };
 let usedBytes = 0;
 for (const f of used) if (f !== 'manifest.enc') usedBytes += (await stat(`${DATA}/${f}`)).size;

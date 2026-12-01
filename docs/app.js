@@ -46,6 +46,7 @@ async function login(pass) {
   key = await crypto.subtle.importKey('raw', bits.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']);
   authPw = [...bits.slice(32)].map((x) => x.toString(16).padStart(2, '0')).join('');
   manifest = JSON.parse(new TextDecoder().decode(await dec('manifest.enc', true)));
+  manifest.gifts ??= []; manifest.stickers ??= []; manifest.decor ??= {}; // older builds lack these
 }
 
 /* ---------- live sync: an encrypted, append-only log in Supabase ---------- */
@@ -191,7 +192,7 @@ function renderLetters() {
   gifts().forEach((g, i) => {
     const sealed = g.unlock && g.unlock > t, b = document.createElement('button');
     b.className = 'slot' + (sealed ? ' sealed' : ''); b.title = g.title;
-    b.innerHTML = BOX(BOXC[i % BOXC.length]) + '<span></span>'; b.lastChild.textContent = (sealed ? '🔒 ' : '') + g.title;
+    b.innerHTML = (D.giftbox ? `<img src="${D.giftbox}" alt="">` : BOX(BOXC[i % BOXC.length])) + '<span></span>'; b.lastChild.textContent = (sealed ? '🔒 ' : '') + g.title;
     b.onclick = () => openGift(g, sealed); el.append(b);
   });
 }
@@ -209,7 +210,7 @@ function openGift(g, sealed) {
   v.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 function letter(g, gb) {
-  gb.innerHTML = '<button class="env" aria-label="open the letter">' + ENV + '<small>tap to open</small></button><div class="paper" hidden><div class="pb"></div><small></small></div>';
+  gb.innerHTML = '<button class="env" aria-label="open the letter">' + (D.envelope ? `<img src="${D.envelope}" alt="">` : ENV) + '<small>tap to open</small></button><div class="paper" hidden><div class="pb"></div><small></small></div>';
   gb.querySelector('.env').onclick = async () => {
     gb.querySelector('.env').hidden = true; const p = gb.querySelector('.paper'); p.hidden = false;
     p.querySelector('.pb').textContent = g.body ?? new TextDecoder().decode(await dec(g.file + '.enc'));
@@ -367,8 +368,20 @@ addEventListener('keydown', (e) => { ki = e.key === code[ki] ? ki + 1 : 0; if (k
 const title = document.title; document.addEventListener('visibilitychange', () => { if ($('#app').hidden) return; document.title = document.hidden ? 'come back 🌙' : 'A Little Place'; });
 
 /* ---------- start ---------- */
-function start() {
-  $('#gate').hidden = true; $('#app').hidden = false; document.title = 'A Little Place';
+const D = {};
+async function decorate() {
+  const root = document.documentElement;
+  for (const [name, id] of Object.entries(manifest.decor)) {
+    try {
+      const u = await blob(id + '-d'); D[name] = u;
+      root.style.setProperty('--d-' + name, `url(${u})`); root.classList.add('has-' + name);
+      if (name === 'bow') root.style.setProperty('--bow', `url(${u})`);
+    } catch {}
+  }
+}
+async function start() {
+  $('#app').hidden = false; document.title = 'A Little Place';
+  await decorate();
   $('#lf').value = ls.get('pp-from') || ''; buildPalette();
   $$('.view').forEach((v) => { const l = document.createElement('div'); l.className = 'slayer'; l.id = 'sl-' + v.id.slice(2); v.append(l); });
   $('#trayBtn').onclick = () => { const b = $('#trayBox'); b.hidden = !b.hidden; };
@@ -383,16 +396,6 @@ $('#lform').addEventListener('submit', (e) => {
   const o = { t: 'letter', u: crypto.randomUUID(), title: $('#lt').value.trim(), body: $('#lb').value.trim(), from: $('#lf').value.trim(), unlock: $('#lu').value, sent: today() };
   S.letters.set(o.u, o); renderLetters(); send(o); ls.set('pp-from', o.from); e.target.reset(); $('#lf').value = o.from;
 });
-async function attempt(pass, remember, silent) {
-  const err = $('#err'); err.hidden = true;
-  try { await login(pass); if (remember) ls.set('pp', pass); start(); }
-  catch (e) {
-    if (silent) { ls.del('pp'); return; }
-    err.hidden = false;
-    err.textContent = e.name === 'OperationError' ? "that's not it, try again" : "couldn't load the site (has it been built yet?)";
-  }
-}
-$('#gateForm').addEventListener('submit', (e) => { e.preventDefault(); attempt($('#pass').value, $('#remember').checked); });
 $$('nav button[data-view]').forEach((b) => b.addEventListener('click', () => {
   $$('nav button').forEach((x) => x.classList.toggle('on', x === b));
   $$('.view').forEach((v) => v.hidden = v.id !== 'v-' + b.dataset.view);
@@ -400,4 +403,11 @@ $$('nav button[data-view]').forEach((b) => b.addEventListener('click', () => {
 }));
 $('#lbClose').onclick = () => $('#lb2').close();
 $('#lb2').addEventListener('click', (e) => { if (e.target.id === 'lb2') $('#lb2').close(); });
-const saved = ls.get('pp'); if (saved) attempt(saved, true, true);
+const stored = () => { try { return sessionStorage.getItem('pp') || localStorage.getItem('pp'); } catch { return null; } };
+const toGate = () => { try { sessionStorage.removeItem('pp'); localStorage.removeItem('pp'); } catch {} location.replace('index.html'); };
+$('#lock').onclick = toGate; $('#lockErr').onclick = toGate;
+(async () => {
+  const pass = stored(); if (!pass) return toGate();
+  try { await login(pass); await start(); }
+  catch (e) { if (e.name === 'OperationError') return toGate(); $('#loadErr').hidden = false; }
+})();
