@@ -34,7 +34,7 @@ create policy "uploads add"  on storage.objects for insert to authenticated with
    password = the long value from step 4, tick "Auto Confirm User".
 6. **Project Settings > API**: copy the Project URL and the anon/publishable key.
 7. Put url, key and the email into `docs/config.js` (and change `names`, add `since` / `birthday`).
-8. `npm run preview`, unlock, open the canvas, draw. Open the site in a second browser to see it sync (about 2 seconds).
+8. Run `npm run build`, then `npm run preview`. `index.html` is the passphrase page; after unlocking it opens `app.html`. Try the canvas or stickers. A successful connection shows `live ✓ connected`; a `live error` message includes the Supabase failure. To update the hosted site, commit and push your changes and wait for GitHub Pages to redeploy; a local build or preview does not publish changes. After deployment, hard-refresh the page.
 
 Keep-alive (optional): add repo secrets SUPABASE_URL and SUPABASE_KEY so `.github/workflows/keepalive.yml`
 can ping the project. Opening the site regularly also counts as activity.

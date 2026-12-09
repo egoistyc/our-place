@@ -5,7 +5,7 @@ window.CFG = {
   key: 'sb_publishable_4W7vsMnCJXpML9WFV3H5gg_Ac7e4N4p',     // the "anon" / "publishable" key
   email: 'vilozel@gmail.com',   // the shared account email you create in Supabase (any address, e.g. 'us@example.com')
 
-  since: '29/04/2026',                 // optional: 'YYYY-MM-DD' shows "N days of us"
+  since: '2026-04-29',                 // optional: 'YYYY-MM-DD' shows "N days of us"
   birthday: '',              // optional: 'MM-DD' shows a countdown
   notes: [                   // one is shown per day on the home page. Add your in-jokes!
     'drink some water. that is the whole note.',

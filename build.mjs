@@ -16,7 +16,7 @@ const exists = (p) => access(p).then(() => true, () => false);
 let pass = process.env.PASSPHRASE;
 if (!pass) {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  pass = await rl.question('Passphrase (the one you will share with him): ');
+  pass = await rl.question('Passphrase : ');
   rl.close();
 }
 if (pass.length < 12) { console.error('Too short. Use 4+ random words (12+ characters).'); process.exit(1); }
@@ -96,6 +96,77 @@ async function stickers() {
   return items;
 }
 
+async function gifts() {
+  const f = 'content/gifts.json';              // your gift boxes: edit this file
+  await mkdir('content/gifts', { recursive: true });
+  if (!(await exists(f))) await writeFile(f, JSON.stringify([
+    { type: 'download', title: 'A picture for you', file: 'put-your-image-here.jpg', note: 'There is more to this picture than meets the eye.' },
+    { type: 'wordle', title: 'Guess it', word: 'change', hint: 'Edit content/gifts.json to set your own word.', reward: 'You got it! 💜' },
+    { type: 'empty', title: 'Later…' },
+    { type: 'letter', title: 'A tiny letter', from: 'Me', unlock: '', text: 'Edit me in content/gifts.json.' },
+  ], null, 2));
+  const list = JSON.parse(await readFile(f, 'utf8'));
+  const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', pdf: 'application/pdf', mp3: 'audio/mpeg' };
+  for (const g of list) {
+    if (g.type !== 'download') continue;
+    const p = path.join('content/gifts', g.file || '');
+    if (!g.file || !(await exists(p))) { console.log(`  ! gift "${g.title}": no file "${g.file}" in content/gifts/, showing it as empty`); g.type = 'empty'; continue; }
+    const src = await readFile(p);
+    g.id = sha(src) + '-g'; g.name = g.file; g.mime = MIME[path.extname(g.file).slice(1).toLowerCase()] || 'application/octet-stream';
+    await ensure(g.id, async () => src);       // original bytes on purpose: metadata stays intact
+  }
+  return list;
+}
+
+const DECOR = ['bg', 'bg-tile', 'window', 'titlebar', 'lace-top', 'lace-bottom', 'bow', 'frame', 'envelope', 'giftbox', 'paper'];
+async function decor() {
+  const dir = 'content/decor';                 // drop decoration images here, named exactly like the list above
+  await mkdir(dir, { recursive: true });
+  const readme = `${dir}/README.txt`;
+  if (!(await exists(readme))) await writeFile(readme, 'Name your images exactly like this (png, jpg or webp), then run: npm run build\n\n' + DECOR.join('\n') + '\n');
+  const out = {};
+  for (const f of (await readdir(dir)).filter((f) => IMG.test(f))) {
+    const name = path.parse(f).name.toLowerCase();
+    if (!DECOR.includes(name)) { console.log(`  ! decor: "${f}" is not a known name, ignored (known: ${DECOR.join(', ')})`); continue; }
+    const src = await readFile(path.join(dir, f)), id = sha(src), cap = name === 'bg' ? 1920 : name === 'bg-tile' ? 600 : 1400;
+    await ensure(`${id}-d`, () => sharp(src).resize({ width: cap, withoutEnlargement: true }).webp({ quality: 85, alphaQuality: 100 }).toBuffer());
+    out[name] = id;
+  }
+  return out;
+}
+
+
+const MC_RESERVED = ['paper', 'crafting', 'hotbar'];
+// Minecraft items: content/minecraft/<name>.png. White background is removed and the item is cropped
+// to its edges, so it fills its inventory square exactly.
+async function minecraft() {
+  const dir = 'content/minecraft';
+  await mkdir(dir, { recursive: true });
+  const out = {};
+  for (const f of (await readdir(dir)).filter((f) => IMG.test(f))) {
+    const name = path.parse(f).name.toLowerCase().replace(/[^a-z0-9_-]+/g, '-');
+    const src = await readFile(path.join(dir, f)), id = sha(src) + '-m';
+    await ensure(id, async () => {
+      if (name === 'crafting' || name === 'hotbar' || name === 'paper') return sharp(src).resize({ width: 900, withoutEnlargement: true }).png().toBuffer();
+      const { data, info } = await sharp(src).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+      const { width: w, height: h } = info, seen = new Uint8Array(w * h), stack = [];
+      const bg = (i) => data[i * 4 + 3] < 20 || (data[i * 4] > 232 && data[i * 4 + 1] > 232 && data[i * 4 + 2] > 232);
+      const push = (i) => { if (!seen[i] && bg(i)) { seen[i] = 1; stack.push(i); } };
+      for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+      for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+      while (stack.length) { const i = stack.pop(), x = i % w; if (x > 0) push(i - 1); if (x < w - 1) push(i + 1); if (i >= w) push(i - w); if (i < w * (h - 1)) push(i + w); }
+      let x0 = w, y0 = h, x1 = -1, y1 = -1;
+      for (let i = 0; i < w * h; i++) { if (seen[i]) data[i * 4 + 3] = 0; else { const x = i % w, y = (i / w) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+      if (x1 < 0) return sharp(src).resize(128, 128, { fit: 'contain' }).png().toBuffer();
+      return sharp(data, { raw: info }).extract({ left: x0, top: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 })
+        .resize(128, 128, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 }, kernel: 'nearest' }).png().toBuffer();
+    });
+    out[name] = id;
+  }
+  console.log('  minecraft items: ' + (Object.keys(out).join(', ') || '(none yet, put images in content/minecraft/)'));
+  return out;
+}
+
 async function letters() {
   const dir = 'content/letters';
   const items = [];
@@ -118,6 +189,9 @@ const content = {
   screenshots: await images('screenshots'),
   letters: await letters(),
   stickers: await stickers(),
+  gifts: await gifts(),
+  decor: await decor(),
+  mc: await minecraft(),
 };
 let usedBytes = 0;
 for (const f of used) if (f !== 'manifest.enc') usedBytes += (await stat(`${DATA}/${f}`)).size;

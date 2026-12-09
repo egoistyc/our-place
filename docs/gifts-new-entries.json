@@ -1,0 +1,16 @@
+[
+  {
+    "type": "minecraft",
+    "title": "Minecraft",
+    "from": "me",
+    "message": "Dear you,\n\nI crafted this book just for you.\nEdit this text in content/gifts.json (the \"message\" field).",
+    "hidden": "psst... you found the tiny text. hi.",
+    "names": { "spy-shi": "Spyglass" }
+  },
+  {
+    "type": "emerald",
+    "title": "Emerald wall",
+    "comment": "ur my emerald btw",
+    "secret": "to be continued..."
+  }
+]

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>·</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="minecraft.css">
+</head>
+<body>
+<canvas id="ff" aria-hidden="true"></canvas>
+<p id="loadErr" role="alert" hidden>Couldn't load the site. Check your connection and try again.</p>
+
+<div id="app" hidden>
+  <div class="win">
+    <div class="tb"><span class="ti">♡ <b id="logo">A Little Place Between Us</b></span><span class="wb"><i>–</i><i>▢</i><button type="button" class="x" id="lock" aria-label="lock the site">lock</button></span></div>
+    <div class="valance"></div>
+    <div class="wbody">
+      <header><nav>
+        <button data-view="home" class="on">home</button>
+        <button data-view="gallery">drawings</button>
+        <button data-view="screenshots">nonsense</button>
+        <button data-view="stuff">stuff</button>
+      </nav></header>
+
+      <section id="v-home" class="view">
+        <p class="hello" id="hello"></p>
+        <p id="note" class="note"></p>
+        <p id="counts"></p>
+        <p id="days"></p>
+        <div class="store"><progress id="store" max="1073741824" value="0"></progress><progress id="store2" max="1073741824" value="0"></progress><small id="storeTxt"></small></div>
+      </section>
+      <section id="v-gallery" class="view" hidden><div id="g-gallery" class="grid"></div></section>
+      <section id="v-screenshots" class="view" hidden><div id="g-screenshots" class="grid"></div></section>
+      <section id="v-stuff" class="view" hidden>
+        <h2>stuff</h2>
+        <div id="inv" class="inv"></div>
+        <div id="gift" class="giftview" hidden></div>
+        <details class="wl"><summary>write a letter</summary>
+          <form id="lform">
+            <input id="lf" placeholder="from (your name)" required maxlength="30">
+            <input id="lt" placeholder="title" required maxlength="80">
+            <textarea id="lb" placeholder="dear…" rows="5" required maxlength="8000"></textarea>
+            <label>seal until <input id="lu" type="date"> <small>(optional)</small></label>
+            <button>send</button>
+          </form>
+        </details>
+      </section>
+    </div>
+  </div>
+
+  <aside id="tray">
+    <div id="trayBox" hidden>
+      <div id="palette" class="palette"></div>
+      <small>tap a sticker to put it on this page. drag to move, double-click to peel it off.</small>
+    </div>
+    <button id="trayBtn">🎀 stickers</button>
+  </aside>
+
+  <aside id="paint">
+    <button id="paintTab">✎ paint</button>
+    <div class="tb"><span class="ti">🎨 untitled - Paint</span><span class="wb"><i class="x" id="paintX">✕</i></span></div>
+    <div class="menu"><button id="save">💾 save</button><button id="undo">undo mine</button><button id="clear">clear all</button></div>
+    <div class="pbody">
+      <canvas id="cv" width="1000" height="640"></canvas>
+      <div class="ptools"><span id="swatches"></span><label>brush <input id="size" type="range" min="2" max="30" value="6"></label></div>
+      <small>white is the eraser. what you draw shows up for both of you. save keeps it below.</small>
+      <div class="saved"><b>saved drawings</b><div id="saved"></div></div>
+    </div>
+  </aside>
+</div>
+
+<dialog id="lb2"><img id="lbImg" alt=""><p id="lbCap"></p><button id="lbClose" aria-label="close">×</button></dialog>
+<script src="config.js"></script>
+<script src="minecraft.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -135,6 +135,24 @@ async function decor() {
   return out;
 }
 
+
+const MC_RESERVED = ['paper', 'crafting', 'hotbar'];
+// Minecraft items: content/minecraft/<name>.png (make the background transparent yourself).
+async function minecraft() {
+  const dir = 'content/minecraft';
+  await mkdir(dir, { recursive: true });
+  const out = {};
+  for (const f of (await readdir(dir)).filter((f) => IMG.test(f))) {
+    const name = path.parse(f).name.toLowerCase().replace(/[^a-z0-9_-]+/g, '-');
+    const src = await readFile(path.join(dir, f)), id = sha(src) + '-m';
+    const big = ['crafting', 'hotbar', 'paper'].includes(name);   // items are kept as you drew them (just capped in size, pixels stay sharp)
+    await ensure(id, () => sharp(src).resize({ width: big ? 900 : 256, height: big ? undefined : 256, fit: 'inside', withoutEnlargement: true, kernel: 'nearest' }).png().toBuffer());
+    out[name] = id;
+  }
+  console.log('  minecraft items: ' + (Object.keys(out).join(', ') || '(none yet, put images in content/minecraft/)'));
+  return out;
+}
+
 async function letters() {
   const dir = 'content/letters';
   const items = [];
@@ -159,6 +177,7 @@ const content = {
   stickers: await stickers(),
   gifts: await gifts(),
   decor: await decor(),
+  mc: await minecraft(),
 };
 let usedBytes = 0;
 for (const f of used) if (f !== 'manifest.enc') usedBytes += (await stat(`${DATA}/${f}`)).size;
