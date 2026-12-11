@@ -9,7 +9,6 @@
 <link rel="stylesheet" href="minecraft.css">
 </head>
 <body>
-<canvas id="ff" aria-hidden="true"></canvas>
 <p id="loadErr" role="alert" hidden>Couldn't load the site. Check your connection and try again.</p>
 
 <div id="app" hidden>
@@ -25,16 +24,43 @@
       </nav></header>
 
       <section id="v-home" class="view">
-        <p class="hello" id="hello"></p>
-        <p id="note" class="note"></p>
-        <p id="counts"></p>
-        <p id="days"></p>
-        <div class="store"><progress id="store" max="1073741824" value="0"></progress><progress id="store2" max="1073741824" value="0"></progress><small id="storeTxt"></small></div>
+        <div class="hero">
+          <div class="hero-copy">
+            <span class="eyebrow">A LITTLE PLACE BETWEEN US</span>
+            <p class="hello" id="hello"></p>
+            <p id="note" class="note"></p>
+            <p id="counts" class="hero-counts"></p>
+            <p id="days" class="hero-days"></p>
+          </div>
+          <div class="hero-image-placeholder" role="img" aria-label="Empty space for a photo"></div>
+        </div>
+        <div class="home-links" aria-label="Explore">
+          <button class="home-card artwork-card" type="button" data-view="gallery">
+            <span class="home-card-icon" aria-hidden="true">✿</span>
+            <span class="home-card-copy"><b>Drawings</b><small>little works of art</small></span>
+            <span class="home-card-arrow" aria-hidden="true">›</span>
+          </button>
+          <button class="home-card nonsense-card" type="button" data-view="screenshots">
+            <span class="home-card-icon" aria-hidden="true">♡</span>
+            <span class="home-card-copy"><b>Nonsense</b><small>our favorite moments</small></span>
+            <span class="home-card-arrow" aria-hidden="true">›</span>
+          </button>
+          <button class="home-card stuff-card" type="button" data-view="stuff">
+            <span class="home-card-icon" aria-hidden="true">✉</span>
+            <span class="home-card-copy"><b>Little things</b><small>gifts and letters</small></span>
+            <span class="home-card-arrow" aria-hidden="true">›</span>
+          </button>
+        </div>
+        <div class="home-storage">
+          <div class="storage-heading"><b>Our little archive</b><small id="liveSt" role="status"></small></div>
+          <div class="store"><progress id="store" max="1073741824" value="0"></progress><progress id="store2" max="1073741824" value="0"></progress><small id="storeTxt"></small></div>
+        </div>
       </section>
       <section id="v-gallery" class="view" hidden><div id="g-gallery" class="grid"></div></section>
       <section id="v-screenshots" class="view" hidden><div id="g-screenshots" class="grid"></div></section>
       <section id="v-stuff" class="view" hidden>
         <h2>stuff</h2>
+        <p class="stuff-intro">little things, saved for you</p>
         <div id="inv" class="inv"></div>
         <div id="gift" class="giftview" hidden></div>
         <details class="wl"><summary>write a letter</summary>
@@ -53,17 +79,43 @@
   <aside id="tray">
     <div id="trayBox" hidden>
       <div id="palette" class="palette"></div>
-      <small>tap a sticker to put it on this page. drag to move, double-click to peel it off.</small>
+      <small>add a sticker, then drag it where you want. drag onto a drawing to attach it; attached stickers follow it when zoomed. double-click to edit; click outside once to finish.</small>
     </div>
     <button id="trayBtn">🎀 stickers</button>
   </aside>
+
+  <aside id="music" hidden aria-label="music player">
+    <div class="music-titlebar">
+      <span class="music-title">♫ little music corner</span>
+      <button id="musicClose" type="button" aria-label="close music player">×</button>
+    </div>
+    <div class="music-body">
+      <div class="music-head">
+        <img id="songCover" alt="" hidden>
+        <div><b id="songTitle">choose a song</b><small id="songStatus">from our little playlist</small></div>
+      </div>
+      <audio id="songAudio" preload="none"></audio>
+      <div class="music-progress">
+        <div class="music-time"><span id="songCurrentTime">0:00</span><span id="songDuration">0:00</span></div>
+        <input id="songSeek" type="range" min="0" max="1000" value="0" step="1" aria-label="seek through song" disabled>
+      </div>
+      <div class="music-controls">
+        <select id="songSelect" aria-label="choose a song"></select>
+        <button id="songBack" type="button" aria-label="back 7 seconds" title="Back 7 seconds">↶ 7s</button>
+        <button id="songPlay" type="button" aria-label="play song">play</button>
+        <button id="songNext" type="button" aria-label="play next song">next</button>
+        <button id="songStop" type="button" aria-label="stop song">stop</button>
+      </div>
+    </div>
+  </aside>
+  <button id="musicTab" type="button" hidden>♫ songs</button>
 
   <aside id="paint">
     <button id="paintTab">✎ paint</button>
     <div class="tb"><span class="ti">🎨 untitled - Paint</span><span class="wb"><i class="x" id="paintX">✕</i></span></div>
     <div class="menu"><button id="save">💾 save</button><button id="undo">undo mine</button><button id="clear">clear all</button></div>
     <div class="pbody">
-      <canvas id="cv" width="1000" height="640"></canvas>
+      <div id="cvWrap"><canvas id="cv" width="1000" height="640"></canvas></div>
       <div class="ptools"><span id="swatches"></span><label>brush <input id="size" type="range" min="2" max="30" value="6"></label></div>
       <small>white is the eraser. what you draw shows up for both of you. save keeps it below.</small>
       <div class="saved"><b>saved drawings</b><div id="saved"></div></div>
@@ -71,7 +123,7 @@
   </aside>
 </div>
 
-<dialog id="lb2"><img id="lbImg" alt=""><p id="lbCap"></p><button id="lbClose" aria-label="close">×</button></dialog>
+<dialog id="lb2"><div id="lbImageWrap" class="lb-image-wrap"><img id="lbImg" alt=""></div><p id="lbCap"></p><button id="lbClose" aria-label="close">×</button></dialog>
 <script src="config.js"></script>
 <script src="minecraft.js"></script>
 <script src="app.js"></script>

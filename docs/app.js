@@ -18,6 +18,8 @@ let key, authPw, manifest, token;
 const S = { letters: new Map(), stk: new Map(), str: new Map(), imgs: new Map(), sav: new Map(), frm: new Map(), hid: new Set(), last: 0, dirtyImg: false };
 try { JSON.parse(ls.get('pp-frm') || '[]').forEach(([k, v]) => S.frm.set(k, v)); JSON.parse(ls.get('pp-hid') || '[]').forEach((k) => S.hid.add(k)); } catch {}   // frame colours + deleted drawings (also kept on this device)
 const keepFrm = () => { ls.set('pp-frm', JSON.stringify([...S.frm])); ls.set('pp-hid', JSON.stringify([...S.hid])); };
+try { JSON.parse(ls.get('pp-stk') || '[]').forEach(([k, v]) => S.stk.set(k, v)); } catch {}
+const keepStk = () => ls.set('pp-stk', JSON.stringify([...S.stk]));
 
 /* ---------- crypto (all in the browser) ---------- */
 async function dec(file, fresh) {
@@ -50,7 +52,7 @@ async function login(pass) {
   key = await crypto.subtle.importKey('raw', bits.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']);
   authPw = [...bits.slice(32)].map((x) => x.toString(16).padStart(2, '0')).join('');
   manifest = JSON.parse(new TextDecoder().decode(await dec('manifest.enc', true)));
-  manifest.gifts ??= []; manifest.stickers ??= []; manifest.decor ??= {}; manifest.mc ??= {}; // older builds lack these
+  manifest.gifts ??= []; manifest.stickers ??= []; manifest.songs ??= []; manifest.decor ??= {}; manifest.mc ??= {}; // older builds lack these
 }
 
 /* ---------- live sync: an encrypted, append-only log in Supabase ---------- */
@@ -79,7 +81,7 @@ async function send(o) {
 }
 function apply(o) {
   if (o.t === 'letter') S.letters.set(o.u, o);
-  else if (o.t === 'stk') o.del ? S.stk.delete(o.u) : S.stk.set(o.u, o);
+  else if (o.t === 'stk') { o.del ? S.stk.delete(o.u) : S.stk.set(o.u, o); keepStk(); }
   else if (o.t === 'str') { if (!S.str.has(o.u)) S.str.set(o.u, o); }
   else if (o.t === 'undo') S.str.delete(o.u);
   else if (o.t === 'clr') S.str.clear();
@@ -159,75 +161,29 @@ const imgUrl = (it, suf) => (imgUrl.c[it.id + suf] ??= it.up
   ? stGet(it.id + suf).then(decBytes).then((d) => URL.createObjectURL(new Blob([d], { type: it.mime || 'image/webp' })))
   : blob(it.id + suf));
 imgUrl.c = {};
-/* the window frame (decor "frame"): recoloured on a canvas, so any colour works */
-const FRAME = { box: [86, 30, 1880, 2004], src: 2048, pink: '#e9c1d5' };   // where the window sits inside frame.png (pixels of the 2048 original)
-const frameCache = {};
-function rgb2hsl(r, g, b) {
-  r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
-  const s = d ? d / (1 - Math.abs(2 * l - 1)) : 0; let hh = 0;
-  if (d) hh = (mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60;
-  return [(hh + 360) % 360, s, l];
-}
-const hex2hsl = (h) => { const n = parseInt(h.slice(1), 16); return rgb2hsl(n >> 16, (n >> 8) & 255, n & 255); };
-function hsl2rgb(h, s, l) {
-  const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2;
-  const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
-  return [(r + m) * 255, (g + m) * 255, (b + m) * 255];
-}
-function frameUrl(color) {
-  const key = color || 'orig';
-  return (frameCache[key] ??= (async () => {
-    const im = new Image(); im.src = D.frame; await im.decode();
-    const k = im.naturalWidth / FRAME.src, [bx, by, bw, bh] = FRAME.box, cw = 520, ch = Math.round(cw * bh / bw);
-    const c = document.createElement('canvas'); c.width = cw; c.height = ch;
-    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, bx * k, by * k, bw * k, bh * k, 0, 0, cw, ch);
-    const id = x.getImageData(0, 0, cw, ch), p = id.data;
-    let hasTransparency = false;
-    for (let i = 3; i < p.length; i += 4) if (p[i] < 255) { hasTransparency = true; break; }
-    if (!hasTransparency) {
-      const seen = new Uint8Array(cw * ch), st = [], white = (i) => { const r = p[i * 4], g = p[i * 4 + 1], b = p[i * 4 + 2], mn = Math.min(r, g, b); return mn > 218 && Math.max(r, g, b) - mn < 16; };
-      const push = (i) => { if (!seen[i] && white(i)) { seen[i] = 1; st.push(i); } };
-      for (let i = 0; i < cw; i++) { push(i); push((ch - 1) * cw + i); } for (let j = 0; j < ch; j++) { push(j * cw); push(j * cw + cw - 1); }
-      while (st.length) { const i = st.pop(), xx = i % cw; if (xx > 0) push(i - 1); if (xx < cw - 1) push(i + 1); if (i >= cw) push(i - cw); if (i < cw * (ch - 1)) push(i + cw); }
-      for (let i = 0; i < cw * ch; i++) if (seen[i]) p[i * 4 + 3] = 0;
-    }
-    if (color) {                                                          // pink pixels get the new hue, shading is kept; the red X, black outline and white stay
-      const [th, ts, tl] = hex2hsl(color), refL = .835, refS = .47;
-      for (let i = 0; i < cw * ch; i++) {
-        if (!p[i * 4 + 3]) continue;
-        const [h, s, l] = rgb2hsl(p[i * 4], p[i * 4 + 1], p[i * 4 + 2]);
-        if (s < .1 || h < 290 || h > 350) continue;
-        const nl = tl <= refL ? l * tl / refL : 1 - (1 - l) * (1 - tl) / (1 - refL), ns = Math.min(1, s * ts / refS);
-        const [r, g, b] = hsl2rgb(th, ns, Math.max(0, Math.min(1, nl))); p[i * 4] = r; p[i * 4 + 1] = g; p[i * 4 + 2] = b;
-      }
-    }
-    x.putImageData(id, 0, 0);
-    return URL.createObjectURL(await new Promise((r) => c.toBlob(r, 'image/png')));
-  })());
-}
-const frameColor = (it) => S.frm.get(it.id) || (it.frame && it.frame.toLowerCase() !== '#9b6dff' ? it.frame : '');   // the old default purple means "leave it pink"
+/* the window frame around each drawing: pure CSS, the colour is one variable */
+const FRAME_DEFAULT = '#f2a7cb';
+const frameColor = (it) => S.frm.get(it.id) || (it.frame && it.frame.toLowerCase() !== '#9b6dff' ? it.frame : '') || FRAME_DEFAULT;   // the old default purple means "use the pink"
 
 function framedTile(it, im, open) {
   const t = document.createElement('div'); t.className = 'tile fr';
-  const w = document.createElement('div'); w.className = 'frw';
-  const fi = new Image(); fi.className = 'frimg'; fi.alt = ''; fi.draggable = false;
-  const paint = (c) => frameUrl(c).then((u) => { fi.src = u; });
-  paint(frameColor(it));
-  im.className = 'frpic'; im.onclick = open;
-  const mk = (cls, title, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.title = title; b.setAttribute('aria-label', title); b.onclick = (e) => { e.stopPropagation(); fn(); }; return b; };
-  const mx = mk('frmax', 'bigger', open);
-  const del = mk('frx', 'delete this drawing', () => {
+  const w = document.createElement('div'); w.className = 'frw'; w.style.setProperty('--fc', frameColor(it));
+  const mk = (tag, cls, title, fn, txt) => { const b = document.createElement(tag); b.className = cls; if (txt) b.textContent = txt; if (fn) { b.type = 'button'; b.title = title; b.setAttribute('aria-label', title); b.onclick = (e) => { e.stopPropagation(); fn(); }; } return b; };
+  const del = mk('button', 'frx', 'delete this drawing', () => {
     if (!confirm('Delete "' + (it.title || 'this drawing') + '" for both of you?')) return;
     S.hid.add(it.id); keepFrm(); t.classList.add('gone'); setTimeout(() => { grid('gallery'); grid('screenshots'); storageBar(); }, 260); send({ t: 'hide', id: it.id });
-  });
+  }, '\u2715');
+  im.className = 'frpic'; im.onclick = open;
+  const body = document.createElement('div'); body.className = 'frp'; body.dataset.stickerKey = 'gallery:' + it.id; body.append(im);
+  w.append(del, body);
   const cap = document.createElement('div'); cap.className = 'cap';
   cap.innerHTML = '<span><b></b><small></small></span><label class="frcol" title="frame colour"><input type="color"></label>';
   cap.querySelector('b').textContent = it.title; cap.querySelector('small').textContent = it.date || '';
-  const col = cap.querySelector('input'); col.value = frameColor(it) || FRAME.pink;
-  let pending = 0; col.oninput = () => { cancelAnimationFrame(pending); pending = requestAnimationFrame(() => paint(col.value)); };
+  const col = cap.querySelector('input'); col.value = frameColor(it);
+  col.oninput = () => w.style.setProperty('--fc', col.value);
   col.onchange = () => { S.frm.set(it.id, col.value); keepFrm(); send({ t: 'frm', id: it.id, c: col.value }); };
   col.onclick = (e) => e.stopPropagation();
-  w.append(fi, im, mx, del); t.append(w, cap); return t;
+  t.append(w, cap); return t;
 }
 function grid(sec) {
   const el = $('#g-' + sec);
@@ -239,21 +195,23 @@ function grid(sec) {
     try { e.target.src = await imgUrl(e.target.itm, '-t'); } catch { e.target.alt = '⚠ could not load'; }
   }), { rootMargin: '200px' });
   for (const it of items) {
-    const fr = it.frame || '#9b6dff', im = new Image(); im.alt = it.title; im.itm = it;
-    const open = async () => {
-      $('#lbImg').style.borderColor = S.frm.get(it.id) || fr;
+    const im = new Image(); im.alt = it.title; im.itm = it;
+    const open = async (e) => {
+      const sticker = stickerAt(e.clientX, e.clientY);
+      if (sticker) {
+        e.preventDefault();
+        e.stopPropagation();
+        $$('.stk-wrap.selected').forEach((wrap) => stopEditingSticker(wrap));
+        editSticker(sticker.closest('.stk-wrap'), S.stk.get(sticker.dataset.u));
+        return;
+      }
+      $('#lb2').dataset.stickerKey = 'gallery:' + it.id;
+      $('#lbImg').style.borderColor = frameColor(it);
       $('#lbCap').textContent = [it.title, it.date].filter(Boolean).join(' · ');
-      $('#lbImg').src = im.src; $('#lb2').showModal();
+      $('#lbImg').src = im.src; $('#lb2').showModal(); renderStk();
       try { $('#lbImg').src = await imgUrl(it, '-f'); } catch {}
     };
-    let b;
-    if (D.frame) b = framedTile(it, im, open);
-    else {
-      b = document.createElement('button'); b.className = 'tile'; b.style.backgroundColor = fr; b.style.color = ink(fr);
-      const cap = document.createElement('div'); cap.className = 'cap';
-      cap.innerHTML = '<b></b><small></small>'; cap.firstChild.textContent = it.title; cap.lastChild.textContent = it.date || '';
-      b.append(im, cap); b.onclick = open;
-    }
+    const b = framedTile(it, im, open);
     el.append(b); io.observe(im);
   }
 }
@@ -284,10 +242,11 @@ function renderLetters() {
 }
 function openGift(g, sealed) {
   removeEventListener('keydown', wKey);
-  const v = $('#gift'); v.hidden = false; v.innerHTML = '<button class="x2" aria-label="close">×</button><h3></h3><div class="gb"></div>';
+  const v = $('#gift'), stickerKey = g.file || `sent-${g.sent || ''}-${g.from || ''}-${g.title}`;
+  v.dataset.stickerKey = stickerKey; v.hidden = false; v.innerHTML = '<button class="x2" aria-label="close">×</button><h3></h3><div class="gb"></div>';
   v.classList.toggle('isletter', g.kind === 'letter');
   v.querySelector('h3').textContent = g.title;
-  v.querySelector('.x2').onclick = () => { v.hidden = true; removeEventListener('keydown', wKey); };
+  v.querySelector('.x2').onclick = () => { v.hidden = true; removeEventListener('keydown', wKey); renderStk(); };
   const gb = v.querySelector('.gb');
   if (sealed) gb.textContent = '🔒 this one opens on ' + g.unlock;
   else if (g.kind === 'letter') letter(g, gb);
@@ -296,6 +255,7 @@ function openGift(g, sealed) {
   else if (g.kind === 'minecraft' && window.mcGift) window.mcGift(g, gb, { dec, manifest, D });
   else if (g.kind === 'emerald' && window.mcWall) window.mcWall(g, gb, { dec, manifest, D });
   else gb.textContent = 'still empty… maybe later 🎁';
+  renderStk();
   v.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 function letter(g, gb) {
@@ -304,6 +264,7 @@ function letter(g, gb) {
     gb.querySelector('.env').hidden = true; const p = gb.querySelector('.paper'); p.hidden = false;
     p.querySelector('.pb').textContent = g.body ?? new TextDecoder().decode(await dec(g.file + '.enc'));
     p.querySelector('small').textContent = [g.from && 'from ' + g.from, g.sent || g.unlock].filter(Boolean).join(' · ');
+    renderStk();
   };
 }
 function dl(g, gb) {
@@ -359,8 +320,29 @@ function drawStroke(s) {
   cx.stroke();
 }
 function redraw() { cx.clearRect(0, 0, 1000, 640); S.str.forEach(drawStroke); }
+const stickerImageCache = new Map();
+async function stickerImage(s) {
+  if (!stickerImageCache.has(s.i)) {
+    stickerImageCache.set(s.i, (async () => {
+      const im = new Image(); im.src = await blob(s.i + '-s'); await im.decode(); return im;
+    })());
+  }
+  return stickerImageCache.get(s.i);
+}
+async function drawCanvasStickers(context) {
+  const rect = cv.getBoundingClientRect(), scale = cv.width / rect.width;
+  for (const s of S.stk.values()) {
+    if (s.v !== curView || !s.anchor || s.anchor.id !== 'canvas') continue;
+    const im = await stickerImage(s), width = (s.z || 6) * 16 * scale, height = width * im.naturalHeight / im.naturalWidth;
+    context.save();
+    context.translate(s.anchor.x * cv.width, s.anchor.y * cv.height);
+    context.rotate((s.r || 0) * Math.PI / 180);
+    context.drawImage(im, -width / 2, -height / 2, width, height);
+    context.restore();
+  }
+}
 const pt = (e) => { const r = cv.getBoundingClientRect(); return [Math.round((e.clientX - r.left) / r.width * 1000), Math.round((e.clientY - r.top) / r.height * 640)]; };
-cv.onpointerdown = (e) => { if (!live) return; cv.setPointerCapture(e.pointerId); cur = { t: 'str', u: crypto.randomUUID(), c: pen.c, w: pen.w, who: me(), p: [pt(e)] }; };
+cv.onpointerdown = (e) => { if (!live || stickerAt(e.clientX, e.clientY)) return; cv.setPointerCapture(e.pointerId); cur = { t: 'str', u: crypto.randomUUID(), c: pen.c, w: pen.w, who: me(), p: [pt(e)] }; };
 cv.onpointermove = (e) => { if (!cur) return; const p = pt(e), l = cur.p.at(-1); if (Math.hypot(p[0] - l[0], p[1] - l[1]) < 3) return; cur.p.push(p); redraw(); drawStroke(cur); };
 cv.onpointerup = () => { if (!cur) return; const s = cur; cur = null; S.str.set(s.u, s); redraw(); send(s); };
 $('#swatches').innerHTML = ['#1b1330', '#7b6f95', '#b9b0cf', '#ff7ea8', '#ff9fd0', '#ffc2e0', '#ffd88a', '#fff08a', '#a6ea8b', '#8ceac8', '#7fb5ff', '#9b8cff', '#c9a2ff', '#ffffff'].map((c, i) => `<button class="sw${i ? '' : ' on'}" style="background:${c}" data-c="${c}" aria-label="colour ${c}"></button>`).join('');
@@ -369,8 +351,8 @@ $('#size').oninput = (e) => pen.w = +e.target.value;
 $('#undo').onclick = () => { const mine = [...S.str.values()].filter((s) => s.who === me()).at(-1); if (!mine) return; S.str.delete(mine.u); redraw(); send({ t: 'undo', u: mine.u }); };
 $('#clear').onclick = () => { if (!confirm('Clear the whole canvas for both of you?')) return; S.str.clear(); redraw(); send({ t: 'clr' }); };
 
-$('#paintTab').onclick = () => { $('#paint').classList.toggle('open'); redraw(); };
-$('#paintX').onclick = () => $('#paint').classList.remove('open');
+$('#paintTab').onclick = () => { $('#paint').classList.toggle('open'); redraw(); renderStk(); };
+$('#paintX').onclick = () => { $('#paint').classList.remove('open'); renderStk(); };
 /* saved drawings live inside the paint window (encrypted, shared), nothing is downloaded */
 const svUrl = (o) => (svUrl.c[o.id] ??= stGet(o.id + '-v').then(decBytes).then((d) => URL.createObjectURL(new Blob([d], { type: 'image/webp' })))); svUrl.c = {};
 $('#save').onclick = async () => {
@@ -378,6 +360,7 @@ $('#save').onclick = async () => {
   try {
     const c = document.createElement('canvas'); c.width = 1000; c.height = 640;
     const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 1000, 640); x.drawImage(cv, 0, 0);
+    await drawCanvasStickers(x);
     const w = await new Promise((r) => c.toBlob(r, 'image/webp', .85));
     const id = crypto.randomUUID(), eb = await encB(new Uint8Array(await w.arrayBuffer()));
     await stPut(id + '-v', eb);
@@ -394,50 +377,334 @@ function renderSaved() {
     const d = document.createElement('div'); d.className = 'sv';
     const im = new Image(); im.alt = 'saved drawing ' + (o.date || ''); im.title = o.date || '';
     svUrl(o).then((u) => { im.src = u; }).catch(() => { im.alt = '⚠'; });
-    im.onclick = async () => { $('#lbCap').textContent = 'saved drawing · ' + (o.date || ''); $('#lbImg').src = im.src; $('#lb2').showModal(); };
+    im.onclick = async () => { $('#lb2').dataset.stickerKey = 'saved:' + o.id; $('#lbCap').textContent = 'saved drawing · ' + (o.date || ''); $('#lbImg').src = im.src; $('#lb2').showModal(); renderStk(); };
     const x = document.createElement('button'); x.type = 'button'; x.className = 'svx'; x.textContent = '×'; x.title = 'remove';
     x.onclick = () => { if (!confirm('Remove this saved drawing for both of you?')) return; S.sav.delete(o.u); renderSaved(); storageBar(); send({ t: 'sav', u: o.u, del: 1 }); };
     d.append(im, x); el.append(d);
   }
 }
 
-/* ---------- stickers: a tray in the corner; a sticker stays on the page where you put it ---------- */
+/* ---------- stickers: document-wide placement saved on this device and shared when live ---------- */
 let curView = 'home';
-const place = (el, s) => { el.style.left = s.x + '%'; el.style.top = s.y + 'px'; el.style.width = (s.z || 6) + 'rem'; el.style.transform = `translate(-50%,-50%) rotate(${s.r || 0}deg)`; };
-function wire(el, u) {
-  el.onpointerdown = (e) => { el.setPointerCapture(e.pointerId); el.dragging = true; };
-  el.onpointermove = (e) => {
-    if (!el.dragging) return; const s = S.stk.get(u); if (!s) return;
-    const r = el.parentElement.getBoundingClientRect();
-    s.x = Math.min(100, Math.max(0, (e.clientX - r.left) / r.width * 100)); s.y = Math.max(0, e.clientY - r.top); place(el, s);
+let stickerLayer, stickerEditLayer;
+const stickerEditPositions = new WeakMap();
+const place = (wrap, s) => {
+  const edit = wrap.parentElement === stickerEditLayer && stickerEditPositions.get(wrap);
+  wrap.style.left = edit ? edit.x + '%' : s.anchor ? s.anchor.x * 100 + '%' : s.x + '%';
+  wrap.style.top = edit ? edit.y + 'px' : s.anchor ? s.anchor.y * 100 + '%' : s.y + 'px';
+  wrap.style.width = (s.z || 6) + 'rem'; wrap.style.transform = `translate(-50%,-50%) rotate(${s.r || 0}deg)`;
+};
+function saveSticker(s) { keepStk(); if (live) send(s); }
+function stickerViewVisible(s) {
+  return s.v === curView;
+}
+function setStickerEditPosition(wrap, x, y) {
+  const bounds = stickerLayer.getBoundingClientRect();
+  stickerEditPositions.set(wrap, { x: (x + scrollX - bounds.left) / bounds.width * 100, y: y + scrollY });
+}
+function editSticker(wrap, s) {
+  const rect = wrap.getBoundingClientRect();
+  setStickerEditPosition(wrap, rect.left + rect.width / 2, rect.top + rect.height / 2);
+  stickerEditLayer.append(wrap);
+  wrap.classList.add('selected');
+  place(wrap, s);
+}
+function stopEditingSticker(wrap) {
+  if (!wrap || !wrap.classList.contains('selected')) return;
+  const s = S.stk.get(wrap.querySelector('.stk')?.dataset.u);
+  if (!s) return;
+  wrap.classList.remove('selected');
+  stickerEditPositions.delete(wrap);
+  const target = stickerTarget(s), parent = target || stickerLayer;
+  parent.append(wrap);
+  place(wrap, s);
+  wrap.hidden = !stickerViewVisible(s) || !!(s.anchor && !stickerTargetOpen(s, target));
+}
+function stickerTarget(s) {
+  const a = s.anchor; if (!a) return null;
+  if (a.id === 'canvas') return $('#cvWrap');
+  if (a.id === 'drawing') {
+    const dialog = $('#lb2');
+    if (dialog.open && dialog.dataset.stickerKey === a.key) return $('#lbImageWrap');
+    return [...document.querySelectorAll('.frp[data-sticker-key]')].find((el) => el.dataset.stickerKey === a.key) || null;
+  }
+  if (a.id === 'gift' || a.id === 'paper') {
+    const gift = $('#gift');
+    if (gift.dataset.stickerKey !== a.key) return null;
+    return a.id === 'paper' ? gift.querySelector('.paper') : gift;
+  }
+  if (a.id === 'lb2' && $('#lb2').dataset.stickerKey !== a.key) return null;
+  return document.getElementById(a.id);
+}
+function stickerTargetOpen(s, target) {
+  if (!target || target.hidden || target.closest('[hidden]')) return false;
+  const id = s.anchor.id;
+  if (id === 'paint' || id === 'canvas') return $('#paint').classList.contains('open');
+  if (id === 'drawing') return target === $('#lbImageWrap')
+    ? $('#lb2').open && $('#lb2').dataset.stickerKey === s.anchor.key
+    : curView === 'gallery';
+  if (id === 'mcBook') return !target.hidden;
+  if (id === 'lb2') return target.open;
+  return true;
+}
+function anchorForPoint(x, y) {
+  const canvas = $('#cv'), canvasRect = canvas.getBoundingClientRect();
+  if (x >= canvasRect.left && x <= canvasRect.right && y >= canvasRect.top && y <= canvasRect.bottom) {
+    return { id: 'canvas', x, y, target: $('#cvWrap') };
+  }
+  const wrap = document.elementFromPoint(x, y);
+  if (!wrap) return null;
+  const cvWrap = wrap.closest('#cvWrap');
+  if (cvWrap) return { id: 'canvas', x, y, target: cvWrap };
+  const drawing = wrap.closest('.frp[data-sticker-key]');
+  if (drawing) return { id: 'drawing', key: drawing.dataset.stickerKey, x, y, target: drawing };
+  const lightboxImage = wrap.closest('#lbImageWrap');
+  const lightboxKey = $('#lb2').dataset.stickerKey || '';
+  if (lightboxImage && lightboxKey.startsWith('gallery:')) {
+    return { id: 'drawing', key: lightboxKey, x, y, target: lightboxImage };
+  }
+  const paper = wrap.closest('#gift .paper');
+  if (paper) return { id: 'paper', key: $('#gift').dataset.stickerKey, x, y, target: paper };
+  for (const id of ['music', 'paint', 'lb2', 'mcBook', 'mcPanel']) {
+    const target = wrap.closest('#' + id);
+    if (target) return { id, key: id === 'lb2' ? target.dataset.stickerKey : undefined, x, y, target };
+  }
+  const gift = wrap.closest('#gift');
+  if (gift && !gift.hidden) return { id: 'gift', key: gift.dataset.stickerKey, x, y, target: gift };
+  return null;
+}
+function attachStickerAt(s, wrap, x, y) {
+  const wasHidden = wrap.hidden; wrap.hidden = true;
+  const area = anchorForPoint(x, y);
+  wrap.hidden = wasHidden;
+  if (area && area.target) {
+    const r = area.target.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
+    const centerX = wr.left + wr.width / 2, centerY = wr.top + wr.height / 2;
+    s.anchor = { id: area.id, key: area.key, x: Math.max(0, Math.min(1, (centerX - r.left) / r.width)), y: Math.max(0, Math.min(1, (centerY - r.top) / r.height)) };
+  } else {
+    s.anchor = null;
+  }
+  place(wrap, s);
+}
+function stickerGesture(control, wrap, s, mode, e, direction) {
+  e.preventDefault(); e.stopPropagation();
+  $$('.stk-wrap.selected').forEach((selected) => { if (selected !== wrap) selected.classList.remove('selected'); });
+  wrap.classList.add('selected');
+  control.setPointerCapture(e.pointerId);
+  const startX = e.clientX, startY = e.clientY, startSize = s.z || 6, startRotation = s.r || 0;
+  const rect = wrap.getBoundingClientRect(), cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+  const bounds = stickerLayer.getBoundingClientRect();
+  const startXpct = (cx + scrollX - bounds.left) / bounds.width * 100, startYpx = cy + scrollY;
+  const startAngle = Math.atan2(startY - cy, startX - cx) * 180 / Math.PI;
+  let moved = false;
+  control.onpointermove = (ev) => {
+    if (!control.hasPointerCapture(ev.pointerId)) return;
+    if (mode === 'move') {
+      if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 2) moved = true;
+      if (moved) s.anchor = null;
+      s.x = Math.max(0, Math.min(100, startXpct + (ev.clientX - startX) / bounds.width * 100));
+      s.y = Math.max(0, Math.min(document.documentElement.scrollHeight, startYpx + ev.clientY - startY));
+      stickerEditPositions.set(wrap, { x: s.x, y: s.y });
+    } else if (mode === 'resize') {
+      const sx = direction.includes('w') ? -1 : 1, sy = direction.includes('n') ? -1 : 1;
+      const change = ((ev.clientX - startX) * sx + (ev.clientY - startY) * sy) / Math.sqrt(2) / 16;
+      s.z = Math.max(2, Math.min(18, startSize + change));
+    } else {
+      const angle = Math.atan2(ev.clientY - cy, ev.clientX - cx) * 180 / Math.PI;
+      s.r = startRotation + angle - startAngle;
+    }
+    place(wrap, s);
   };
-  el.onpointerup = () => { el.dragging = false; const s = S.stk.get(u); if (s) send(s); };
-  el.ondblclick = () => { S.stk.delete(u); renderStk(); send({ t: 'stk', u, del: 1 }); };
+  const finish = (ev) => {
+    if (control.hasPointerCapture(ev.pointerId)) control.releasePointerCapture(ev.pointerId);
+    control.onpointermove = null; control.onpointerup = null; control.onpointercancel = null;
+    if (mode === 'move' && moved) attachStickerAt(s, wrap, ev.clientX, ev.clientY);
+    saveSticker(s);
+  };
+  control.onpointerup = finish; control.onpointercancel = finish;
 }
 function renderStk() {
+  let migrated = false;
   S.stk.forEach((s, u) => {
-    const par = $('#sl-' + (s.v || 'home')); if (!par || !s.i) return;
+    if (!stickerLayer || !s.i) return;
+    if (!s.v) { s.v = 'home'; s.p = 1; migrated = true; }
+    if (!s.p) {
+      const oldView = document.querySelector('#v-' + s.v);
+      if (oldView && oldView.hidden) return;
+      if (oldView) s.y += oldView.getBoundingClientRect().top + scrollY;
+      s.p = 1; migrated = true;
+    }
+    if (s.v === 'gallery' && !s.anchor && !s._drawingChecked && curView === 'gallery') {
+      s._drawingChecked = true;
+      const bounds = stickerLayer.getBoundingClientRect();
+      const x = bounds.left + bounds.width * s.x / 100, y = s.y - scrollY;
+      const hit = document.elementFromPoint(x, y), drawing = hit && hit.closest('.frp[data-sticker-key]');
+      if (drawing) {
+        const rect = drawing.getBoundingClientRect();
+        s.anchor = {
+          id: 'drawing',
+          key: drawing.dataset.stickerKey,
+          x: Math.max(0, Math.min(1, (x - rect.left) / rect.width)),
+          y: Math.max(0, Math.min(1, (y - rect.top) / rect.height)),
+        };
+      }
+      migrated = true;
+    }
+    const target = stickerTarget(s), parent = target || stickerLayer;
     let el = document.querySelector(`.stk[data-u="${u}"]`);
-    if (!el) { el = new Image(); el.className = 'stk'; el.draggable = false; el.alt = ''; el.dataset.u = u; wire(el, u); blob(s.i + '-s').then((x) => { el.src = x; }).catch(() => el.remove()); }
-    if (el.parentElement !== par) par.append(el);
-    if (!el.dragging) place(el, s);
+    if (!el) {
+      const wrap = document.createElement('div'); wrap.className = 'stk-wrap';
+      el = new Image(); el.className = 'stk'; el.draggable = false; el.alt = 'sticker'; el.dataset.u = u;
+      el.onpointerdown = (e) => stickerGesture(el, wrap, s, 'move', e);
+      const bounds = document.createElement('span'); bounds.className = 'stk-bounds'; bounds.setAttribute('aria-hidden', 'true');
+      const rotate = document.createElement('button'); rotate.type = 'button'; rotate.className = 'stk-rotate'; rotate.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 6A5.5 5.5 0 1 0 14 9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M10.5 2.5 14 6l-4.8.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>'; rotate.title = 'rotate sticker'; rotate.setAttribute('aria-label', 'rotate sticker');
+      rotate.onpointerdown = (e) => stickerGesture(rotate, wrap, s, 'rotate', e);
+      const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'stk-remove'; remove.textContent = '×'; remove.title = 'remove sticker'; remove.setAttribute('aria-label', 'remove sticker');
+      remove.onclick = () => { S.stk.delete(u); keepStk(); if (live) send({ t: 'stk', u, del: 1 }); renderStk(); };
+      wrap.append(el, bounds, rotate, remove);
+      for (const corner of ['nw', 'ne', 'sw', 'se']) {
+        const handle = document.createElement('button'); handle.type = 'button'; handle.className = 'stk-handle ' + corner; handle.title = 'resize sticker'; handle.setAttribute('aria-label', 'resize sticker');
+        handle.onpointerdown = (e) => stickerGesture(handle, wrap, s, 'resize', e, corner);
+        wrap.append(handle);
+      }
+      parent.append(wrap);
+      blob(s.i + '-s').then((x) => { el.src = x; }).catch(() => wrap.remove());
+    }
+    const wrap = el.parentElement;
+    if (wrap.classList.contains('selected')) {
+      if (wrap.parentElement !== stickerEditLayer) stickerEditLayer.append(wrap);
+      if (s.anchor && target && stickerTargetOpen(s, target)) {
+        const r = target.getBoundingClientRect(), bounds = stickerLayer.getBoundingClientRect();
+        const x = r.left + s.anchor.x * r.width, y = r.top + s.anchor.y * r.height;
+        stickerEditPositions.set(wrap, { x: (x + scrollX - bounds.left) / bounds.width * 100, y: y + scrollY });
+      }
+    } else if (wrap.parentElement !== parent) parent.append(wrap);
+    wrap.hidden = !stickerViewVisible(s) || !!(s.anchor && !stickerTargetOpen(s, target));
+    place(wrap, s);
   });
-  $$('.stk').forEach((el) => { if (!S.stk.has(el.dataset.u)) el.remove(); });
+  if (migrated) keepStk();
+  $$('.stk').forEach((el) => { if (!S.stk.has(el.dataset.u)) el.closest('.stk-wrap').remove(); });
 }
+function stickerAt(x, y) {
+  return $$('.stk').reverse().find((im) => {
+    const s = S.stk.get(im.dataset.u), r = im.getBoundingClientRect();
+    return s && stickerViewVisible(s) && !im.closest('.stk-wrap').hidden &&
+      x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  });
+}
+document.addEventListener('dblclick', (e) => {
+  const hit = stickerAt(e.clientX, e.clientY);
+  if (!hit) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  $$('.stk-wrap.selected').forEach((w) => stopEditingSticker(w));
+  editSticker(hit.closest('.stk-wrap'), S.stk.get(hit.dataset.u));
+}, true);
 function buildPalette() {
   const p = $('#palette'); p.innerHTML = '';
   if (!manifest.stickers.length) { p.innerHTML = '<small>no stickers yet: put PNGs in content/stickers/ and run the build</small>'; return; }
   for (const st of manifest.stickers) {
     const b = document.createElement('button'), im = new Image(); im.alt = 'sticker'; b.append(im); blob(st.id + '-s').then((x) => { im.src = x; });
     b.onclick = () => {
-      if (!live) return;
-      const vw = $('#v-' + curView), top = vw.getBoundingClientRect().top;
-      const y = Math.min(Math.max(innerHeight * 0.45 - top, 60), Math.max(vw.offsetHeight - 60, 60));
-      const s = { t: 'stk', u: crypto.randomUUID(), v: curView, i: st.id, x: 25 + Math.random() * 50, y, r: Math.round(Math.random() * 30 - 15), z: 6 };
-      S.stk.set(s.u, s); renderStk(); send(s);
+      const s = { t: 'stk', u: crypto.randomUUID(), v: curView, p: 1, i: st.id, x: 40 + Math.random() * 20,
+        y: scrollY + innerHeight * .45,
+        r: Math.round(Math.random() * 30 - 15), z: 6 };
+      if ($('#paint').classList.contains('open')) s.anchor = { id: 'canvas', x: .5, y: .5 };
+      S.stk.set(s.u, s); renderStk(); saveSticker(s);
     };
     p.append(b);
   }
+}
+
+/* ---------- local songs: audio and covers are decrypted only when selected ---------- */
+function initSongs() {
+  const list = manifest.songs || [];
+  if (!list.length) return;
+  const player = $('#music'), tab = $('#musicTab'), audio = $('#songAudio'), select = $('#songSelect'), cover = $('#songCover');
+  const seek = $('#songSeek'), currentTime = $('#songCurrentTime'), durationTime = $('#songDuration');
+  tab.hidden = false;
+  tab.onclick = () => { player.hidden = false; tab.hidden = true; renderStk(); };
+  $('#musicClose').onclick = () => { player.hidden = true; tab.hidden = false; renderStk(); };
+  list.forEach((song, i) => { const o = document.createElement('option'); o.value = i; o.textContent = song.title; select.append(o); });
+  let current = null, audioUrl = null;
+  function formatTime(seconds) {
+    if (!Number.isFinite(seconds) || seconds < 0) seconds = 0;
+    return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+  }
+  function updateProgress() {
+    const duration = audio.duration;
+    const hasDuration = Number.isFinite(duration) && duration > 0;
+    const position = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+    seek.disabled = !hasDuration;
+    seek.value = hasDuration ? String(Math.round(position / duration * 1000)) : '0';
+    currentTime.textContent = formatTime(position);
+    durationTime.textContent = formatTime(duration);
+  }
+  async function choose(index, autoplay) {
+    const song = list[index]; current = song; audio.pause(); audio.removeAttribute('src'); audio.load();
+    updateProgress();
+    if (audioUrl) { URL.revokeObjectURL(audioUrl); audioUrl = null; }
+    $('#songTitle').textContent = song.title;
+    $('#songStatus').textContent = 'from our little playlist';
+    cover.removeAttribute('src'); cover.hidden = !song.cover;
+    if (song.cover) {
+      blob(song.cover + '-sc').then((src) => { if (current === song) cover.src = src; })
+        .catch((error) => { if (current === song) cover.hidden = true; console.error('Could not load song cover', error); });
+    }
+    if (autoplay && current === song) await play();
+  }
+  async function play() {
+    const song = current;
+    if (!song) return;
+    try {
+      if (!audio.src) {
+        const bytes = await dec(song.id + '.enc');
+        if (current !== song) return;
+        audioUrl = URL.createObjectURL(new Blob([bytes], { type: song.mime || 'audio/mpeg' }));
+        audio.src = audioUrl;
+      }
+      await audio.play(); $('#songStatus').textContent = 'now playing';
+    } catch (error) {
+      if (error.name === 'NotAllowedError' && audio.src) $('#songStatus').textContent = 'ready — press play again';
+      else { $('#songStatus').textContent = 'could not play this song'; console.error('Could not play song', error); }
+    }
+  }
+  select.onchange = () => choose(Number(select.value), false);
+  $('#songPlay').onclick = () => { if (audio.paused) play(); else audio.pause(); };
+  $('#songBack').onclick = () => {
+    if (audio.src && Number.isFinite(audio.currentTime)) {
+      audio.currentTime = Math.max(0, audio.currentTime - 7);
+      updateProgress();
+    }
+  };
+  $('#songNext').onclick = () => { const i = (select.selectedIndex + 1) % list.length; select.value = i; choose(i, true); };
+  $('#songStop').onclick = () => { audio.pause(); audio.currentTime = 0; $('#songStatus').textContent = 'stopped'; };
+  seek.oninput = () => {
+    if (Number.isFinite(audio.duration) && audio.duration > 0) {
+      audio.currentTime = Number(seek.value) / 1000 * audio.duration;
+      updateProgress();
+    }
+  };
+  audio.ontimeupdate = updateProgress;
+  audio.onloadedmetadata = updateProgress;
+  audio.ondurationchange = updateProgress;
+  audio.onplay = () => {
+    $('#songStatus').textContent = 'now playing';
+    $('#songPlay').textContent = 'pause';
+    $('#songPlay').setAttribute('aria-label', 'pause song');
+  };
+  audio.onpause = () => {
+    $('#songPlay').textContent = 'play';
+    $('#songPlay').setAttribute('aria-label', 'play song');
+    if (audio.currentTime > 0) $('#songStatus').textContent = 'paused';
+  };
+  audio.onended = () => {
+    $('#songStatus').textContent = 'finished';
+    $('#songPlay').textContent = 'play';
+    $('#songPlay').setAttribute('aria-label', 'play song');
+    updateProgress();
+  };
+  audio.onerror = () => { $('#songStatus').textContent = 'could not play this song'; };
+  select.value = '0'; choose(0, false);
 }
 
 /* ---------- home + little details ---------- */
@@ -457,18 +724,6 @@ function home() {
   }
   $('#days').textContent = days.join('  ·  ');
   storageBar();
-}
-function fireflies() {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const c = $('#ff'), x = c.getContext('2d'); let w, h;
-  const rs = () => { w = c.width = innerWidth; h = c.height = innerHeight; }; rs(); addEventListener('resize', rs);
-  const f = Array.from({ length: 26 }, () => ({ x: Math.random() * w, y: Math.random() * h, a: Math.random() * 6.28, s: .15 + Math.random() * .35, p: Math.random() * 6.28 }));
-  (function t() {
-    x.clearRect(0, 0, w, h); x.shadowColor = '#5fe3a1'; x.shadowBlur = 12;
-    for (const o of f) { o.a += (Math.random() - .5) * .1; o.x = (o.x + Math.cos(o.a) * o.s + w) % w; o.y = (o.y + Math.sin(o.a) * o.s + h) % h; o.p += .03;
-      x.fillStyle = `rgba(95,227,161,${.35 + .35 * Math.sin(o.p)})`; x.beginPath(); x.arc(o.x, o.y, 2, 0, 6.28); x.fill(); }
-    requestAnimationFrame(t);
-  })();
 }
 function rain(list) {
   for (let i = 0; i < 28; i++) setTimeout(() => {
@@ -507,27 +762,51 @@ async function start() {
   started = true;
   await decorate();
   $('#lf').value = ls.get('pp-from') || ''; buildPalette();
-  $$('.view').forEach((v) => { const l = document.createElement('div'); l.className = 'slayer'; l.id = 'sl-' + v.id.slice(2); v.append(l); });
+  stickerLayer = document.createElement('div'); stickerLayer.id = 'stickerLayer';
+  stickerEditLayer = document.createElement('div'); stickerEditLayer.id = 'stickerEditLayer';
+  document.body.append(stickerLayer, stickerEditLayer);
   $('#trayBtn').onclick = () => { const b = $('#trayBox'); b.hidden = !b.hidden; };
+  document.addEventListener('pointerdown', (e) => {
+    const selected = $('.stk-wrap.selected');
+    if (selected && !selected.contains(e.target)) stopEditingSticker(selected);
+  });
+  const targets = new Set(['music', 'paint', 'gift', 'mcPanel', 'mcBook', 'lb2']);
+  new MutationObserver((changes) => {
+    if (changes.some((change) => targets.has(change.target.id))) renderStk();
+  }).observe(document.body, { attributes: true, attributeFilter: ['class', 'hidden', 'open'], subtree: true });
+  $('#paint').addEventListener('transitionend', renderStk);
+  initSongs(); renderStk();
+  window.addEventListener('scroll', () => {
+    $$('.stk-wrap.selected').forEach((wrap) => {
+      const s = S.stk.get(wrap.querySelector('.stk').dataset.u), target = s && stickerTarget(s);
+      if (!s || !s.anchor || !target || !stickerTargetOpen(s, target)) return;
+      const r = target.getBoundingClientRect(), bounds = stickerLayer.getBoundingClientRect();
+      const x = r.left + s.anchor.x * r.width, y = r.top + s.anchor.y * r.height;
+      stickerEditPositions.set(wrap, { x: (x + scrollX - bounds.left) / bounds.width * 100, y: y + scrollY });
+      place(wrap, s);
+    });
+  }, { passive: true });
+  window.addEventListener('resize', renderStk, { passive: true });
   if (!$('#liveSt')) { const st = document.createElement('small'); st.id = 'liveSt'; $('header').after(st); }
   const missing = ['url', 'key', 'email'].filter((name) => !C[name]);
   setSt(live ? 'live: connecting…' : `live is off: add ${missing.join(', ')} in docs/config.js`, live);
-  home(); grid('gallery'); grid('screenshots'); renderLetters(); renderSaved(); fireflies(); window.mcInit && window.mcInit({ dec, manifest, D }); window.mcBoot && window.mcBoot(gifts().find((g) => g.kind === 'minecraft'), { dec, manifest, D });
-  if (live) { mkUp('gallery'); poll(); setInterval(() => { if (!document.hidden) poll(); }, 2500); }
-  else { $('#paint').hidden = true; $('#lform').closest('details').hidden = true; $('#tray').hidden = true; }
+  home(); grid('gallery'); grid('screenshots'); renderLetters(); renderSaved(); window.mcInit && window.mcInit({ dec, manifest, D }); window.mcBoot && window.mcBoot(gifts().find((g) => g.kind === 'minecraft'), { dec, manifest, D });
+  if (live) { mkUp('gallery'); poll(); setInterval(() => { if (!document.hidden) poll(); }, 8000); }
+  else { $('#paint').hidden = true; $('#lform').closest('details').hidden = true; }
 }
 $('#lform').addEventListener('submit', (e) => {
   e.preventDefault();
   const o = { t: 'letter', u: crypto.randomUUID(), title: $('#lt').value.trim(), body: $('#lb').value.trim(), from: $('#lf').value.trim(), unlock: $('#lu').value, sent: today() };
   S.letters.set(o.u, o); renderLetters(); send(o); ls.set('pp-from', o.from); e.target.reset(); $('#lf').value = o.from;
 });
-$$('nav button[data-view]').forEach((b) => b.addEventListener('click', () => {
-  $$('nav button').forEach((x) => x.classList.toggle('on', x === b));
+$$('[data-view]').forEach((b) => b.addEventListener('click', () => {
+  $$('nav button[data-view]').forEach((x) => x.classList.toggle('on', x.dataset.view === b.dataset.view));
   $$('.view').forEach((v) => v.hidden = v.id !== 'v-' + b.dataset.view);
-  curView = b.dataset.view; if (curView === 'canvas') redraw(); window.mcView && window.mcView(curView);
+  curView = b.dataset.view; renderStk(); if (curView === 'canvas') redraw(); window.mcView && window.mcView(curView);
 }));
 $('#lbClose').onclick = () => $('#lb2').close();
 $('#lb2').addEventListener('click', (e) => { if (e.target.id === 'lb2') $('#lb2').close(); });
+$('#lb2').addEventListener('close', renderStk);
 const stored = () => { try { return sessionStorage.getItem('pp') || localStorage.getItem('pp'); } catch { return null; } };
 const toGate = (message = '') => {
   try { sessionStorage.removeItem('pp'); } catch {}

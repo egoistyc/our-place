@@ -125,9 +125,9 @@ body.mc-aiming::after{content:'';position:fixed;inset:0;z-index:64;pointer-event
 .mc-zv .mc-tinyz{opacity:1;color:#fff;text-shadow:0 0 2px #000,0 0 6px #000}
 
 /* letters look like letters */
-.slot.letter{background:transparent;border:0;grid-template-rows:1fr auto}
-.slot.letter svg,.slot.letter img{width:92%;filter:drop-shadow(0 3px 4px rgba(0,0,0,.3))}
-.slot.letter:hover{background:transparent;transform:rotate(-2deg) scale(1.04)}
+.slot.letter{background:linear-gradient(145deg,#fff,#fbf2f7);border:1px solid #ead4e4;grid-template-rows:none}
+.slot.letter svg,.slot.letter img{width:3.5rem;height:3.5rem;filter:drop-shadow(0 3px 4px rgba(0,0,0,.2))}
+.slot.letter:hover{background:#fff8fc;transform:translateY(-2px)}
 .giftview.isletter{background:transparent;border:0;box-shadow:none;padding-top:.4rem}
 .giftview.isletter h3{font-family:var(--hand,inherit)}
 .giftview.isletter .paper{font-family:'Segoe Print','Bradley Hand','Comic Sans MS',cursive;line-height:28px;white-space:pre-wrap}
@@ -141,23 +141,57 @@ body.mc-aiming::after{content:'';position:fixed;inset:0;z-index:64;pointer-event
 #saved .svx{position:absolute;top:2px;right:2px;border:0;background:#fffc;border-radius:50%;width:1.3rem;height:1.3rem;line-height:1;cursor:pointer;opacity:0}
 #saved .sv:hover .svx,#saved .svx:focus{opacity:1}
 
-/* framed drawings (the window frame, recoloured per drawing) */
-.grid .tile.fr{background:none!important;border:0;box-shadow:none;padding:0;transform:none;display:block;transition:transform .15s,opacity .25s}
+/* framed drawings: simple paper prints in an adjustable coloured mat */
+.grid .tile.fr{background:none!important;border:0;box-shadow:none;padding:0;transform:none;display:block;transition:transform .18s cubic-bezier(.3,1.4,.5,1),opacity .25s}
 .grid .tile.fr::after{display:none!important}
-.grid .tile.fr:hover{transform:translateY(-3px) scale(1.02)}
+.grid .tile.fr:hover{transform:translateY(-3px)}
 .grid .tile.fr.gone{opacity:0;transform:scale(.85)}
-.frw{position:relative;width:100%;aspect-ratio:1880/2004}
-.frimg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;filter:drop-shadow(0 6px 10px rgba(30,10,60,.3))}
-.grid .tile.fr img.frpic{position:absolute;left:2.45%;top:8.28%;width:95.3%;height:89.5%;aspect-ratio:auto;object-fit:cover;border:0;border-radius:0;background:#fff;cursor:zoom-in}
-.frmax,.frx{position:absolute;top:.4%;height:5.4%;border:0;background:transparent;cursor:pointer;border-radius:5px;padding:0;transition:background .12s,box-shadow .12s}
-.frmax{left:73.6%;width:8.6%}.frx{left:82.6%;width:15%}
-.frmax:hover{background:#ffffff59;box-shadow:inset 0 0 0 1.5px #fff9}
-.frx:hover{background:#ffffff38;box-shadow:inset 0 0 0 1.5px #fffb}
-.frmax:active,.frx:active{transform:scale(.94)}
-.grid .tile.fr .cap{display:flex;align-items:center;justify-content:space-between;gap:.5rem;color:var(--ink)!important;padding:.35rem .2rem 0}
+.frw{--fc:#f2a7cb;--fl:color-mix(in srgb,var(--fc) 35%,#fff);--fd:color-mix(in srgb,var(--fc) 60%,#423550);position:relative;padding:.6rem;border:1px solid var(--fd);border-radius:5px;background:linear-gradient(145deg,var(--fl),var(--fc));box-shadow:0 5px 14px -5px #1e0a3c66,0 2px 3px #1e0a3c30;transition:box-shadow .2s}
+.grid .tile.fr:hover .frw{box-shadow:0 10px 20px -6px #1e0a3c70,0 2px 3px #1e0a3c40}
+.frx{position:absolute;top:.12rem;right:.12rem;z-index:3;display:grid;place-items:center;width:1.4rem;height:1.4rem;padding:0;border:1px solid #0002;border-radius:50%;background:#fff9;color:#574354;font:700 14px/1 system-ui,sans-serif;text-align:center;opacity:0;cursor:pointer;transition:opacity .15s,background .15s}
+.grid .tile.fr:hover .frx,.frx:focus-visible{opacity:1}
+
+/* Purple palette to match the page theme while keeping the pixel inventory. */
+#mcTab{
+  border-color:#45325f;
+  background:linear-gradient(145deg,#eee5ff,#cbb6ef);
+  color:#38264f;
+  box-shadow:inset 2px 2px #fff,inset -2px -2px #967bbd,-4px 5px 14px #21133355;
+}
+#mcStrip{
+  background:linear-gradient(155deg,#eee5ff,#cbb6ef);
+  border-color:#45325f;
+  box-shadow:inset 3px 3px #fff,inset -3px -3px #967bbd,-6px 6px 18px #21133366;
+  scrollbar-color:#8667ad #d9c9f0;
+}
+.mc-slot,.mc-cell,.mc-craft i,.mc-res{
+  background:#927eb4;
+  border-color:#49375f #f4edff #f4edff #49375f;
+}
+.mc-slot:hover,.mc-cell[data-n]:hover,.mc-craft i:hover{background:#ac97d0}
+.mc-inv{
+  background:linear-gradient(145deg,#eee5ff,#cbb6ef);
+  border-color:#fff #715a91 #715a91 #fff;
+  color:#38264f;
+}
+#mcPanel{background:rgba(31,19,51,.72)}
+.mc-win{
+  background:linear-gradient(145deg,#f3edff,#d9c9f0);
+  border-color:#45325f;
+  box-shadow:inset 3px 3px #fff,inset -3px -3px #967bbd,0 12px 40px #160d29aa;
+  color:#30213f;
+}
+.mc-win h4{color:#38264f;font-family:var(--body);font-weight:700}
+.mc-arrow2,.mc-soon{color:#68577c}
+.frx:hover{background:#fff}
+.frp{position:relative;z-index:1;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
+.grid .tile.fr img.frpic{display:block;width:100%;aspect-ratio:1/1;height:auto;object-fit:cover;border:0;border-radius:0;background:transparent;cursor:zoom-in}
+.frp::after{display:none}
+.grid .tile.fr .cap{display:flex;align-items:center;justify-content:space-between;gap:.35rem;color:var(--ink)!important;padding:.35rem .15rem 0;font-size:.82rem;line-height:1.25}
 .grid .tile.fr .cap span{display:grid;min-width:0}
+.grid .tile.fr .cap b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.grid .tile.fr .cap small{font-size:.68rem}
 .frcol{position:relative;flex:none;width:1.35rem;height:1.35rem;border-radius:50%;overflow:hidden;border:2px solid var(--ink);cursor:pointer;background:conic-gradient(#f66,#fd5,#6e6,#5cf,#a6f,#f6c,#f66);box-shadow:0 1px 0 #0003}
 .frcol input{position:absolute;inset:-6px;width:calc(100% + 12px);height:calc(100% + 12px);opacity:0;cursor:pointer;padding:0;border:0}
-.grid:has(.tile.fr){grid-template-columns:repeat(4,minmax(0,1fr));gap:1.2rem}
+.grid:has(.tile.fr){grid-template-columns:repeat(4,minmax(0,1fr));gap:1.2rem 1rem}
 @media(max-width:48rem){.grid:has(.tile.fr){grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:26rem){.grid:has(.tile.fr){grid-template-columns:repeat(2,minmax(0,1fr))}}

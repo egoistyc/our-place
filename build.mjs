@@ -96,6 +96,30 @@ async function stickers() {
   return items;
 }
 
+const AUDIO = /\.(mp3|m4a|aac|ogg|oga|wav|flac|webm)$/i;
+const SONG_MIME = { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', oga: 'audio/ogg', wav: 'audio/wav', flac: 'audio/flac', webm: 'audio/webm' };
+async function songs() {
+  const dir = 'content/songs';
+  await mkdir(dir, { recursive: true });
+  const files = await readdir(dir);
+  const covers = new Map(files.filter((f) => IMG.test(f)).map((f) => [path.parse(f).name.toLowerCase(), f]));
+  const items = [];
+  for (const f of files.filter((name) => AUDIO.test(name))) {
+    const src = await readFile(path.join(dir, f)), id = sha(src) + '-song';
+    await ensure(id, async () => src);
+    const coverFile = covers.get(path.parse(f).name.toLowerCase());
+    let cover;
+    if (coverFile) {
+      const image = await readFile(path.join(dir, coverFile));
+      cover = sha(image);
+      await ensure(`${cover}-sc`, () => sharp(image).resize({ width: 480, height: 480, fit: 'cover', withoutEnlargement: true }).webp({ quality: 78 }).toBuffer());
+    }
+    const ext = path.extname(f).slice(1).toLowerCase();
+    items.push({ id, title: path.parse(f).name.replace(/[-_]+/g, ' '), mime: SONG_MIME[ext] || 'application/octet-stream', cover });
+  }
+  return items;
+}
+
 async function gifts() {
   const f = 'content/gifts.json';              // your gift boxes: edit this file
   await mkdir('content/gifts', { recursive: true });
@@ -189,6 +213,7 @@ const content = {
   screenshots: await images('screenshots'),
   letters: await letters(),
   stickers: await stickers(),
+  songs: await songs(),
   gifts: await gifts(),
   decor: await decor(),
   mc: await minecraft(),

@@ -114,15 +114,21 @@
     if (st.slots[n] || !st.urls[n]) return st.slots[n];
     const s = el('div', 'mc-slot'); s.dataset.n = n; s.dataset.tip = label(n); s.style.setProperty('--i', Object.keys(st.slots).length);
     s.innerHTML = `<img src="${st.urls[n]}" alt="${label(n)}">`;
-    st.strip.insertBefore(s, st.invBtn); st.slots[n] = s; if (st.ready) saveBar();
+    st.strip.insertBefore(s, st.invBtn); st.slots[n] = s;
+    if (st.ready) { saveBar(); if (panel && !panel.hidden) fillGrid(); }
     s.onclick = (e) => { if (carry || st.floats[n]) return; pick(n, s, 'strip', e); };
     return s;
   }
   const saveBar = () => set('bar', [...st.strip.querySelectorAll('.mc-slot')].map((x) => x.dataset.n));
-  function removeSlot(n) { const sl = st.slots[n]; if (sl) { sl.remove(); delete st.slots[n]; } removeWorld(n); saveBar(); }
+  function removeSlot(n) { const sl = st.slots[n]; if (sl) { sl.remove(); delete st.slots[n]; } removeWorld(n); saveBar(); if (panel && !panel.hidden) fillGrid(); }
   function addInv(n) {
     if (st.inv.includes(n)) return;
     st.inv.push(n); set('invAdd', [...new Set([...get('invAdd', []), n])]);
+    if (panel && !panel.hidden) fillGrid();
+  }
+  function removeInv(n) {
+    st.inv = st.inv.filter((item) => item !== n);
+    set('invAdd', get('invAdd', []).filter((item) => item !== n));
     if (panel && !panel.hidden) fillGrid();
   }
   function setStrip(open, save) {
@@ -173,7 +179,7 @@
     return f;
   }
   function backToStrip(c) {
-    if (c.src === 'copy') { burst(mouse.x, mouse.y, ['#bbb', '#888', '#eee'], 6, { spread: 30 }); return; }
+    if (c.src === 'copy' || c.src === 'inventory') { burst(mouse.x, mouse.y, ['#bbb', '#888', '#eee'], 6, { spread: 30 }); return; }
     const s = addSlot(c.n); if (!s) return;
     s.classList.remove('empty'); removeWorld(c.n); bounce(s.firstChild); sfx('drop');
   }
@@ -189,10 +195,17 @@
     }
     const panelUp = !!(panel && !panel.hidden);
     if (inStrip(cx, cy)) {
+      if (c.src === 'inventory') {
+        removeInv(c.n);
+        const s = addSlot(c.n);
+        if (s) { bounce(s.firstChild); pop('moved to your bar', cx - 50, cy - 10, '#fff'); sfx('place'); }
+        return;
+      }
       if (c.src !== 'copy') return backToStrip(c);
       if (st.slots[c.n]) return backToStrip(c);                                   // already in the bar
       const s = addSlot(c.n); if (s) { bounce(s.firstChild); pop('added to your bar', cx - 50, cy - 10, '#fff'); sfx('place'); } return;
     }
+    if (c.src === 'inventory') return;
     if (panelUp && c.src !== 'copy' && t.closest && t.closest('.mc-win') && !t.closest('.mc-craft') && !t.closest('.mc-res')) {
       addInv(c.n); removeSlot(c.n); pop('moved to inventory', cx, cy - 10, '#fff'); sfx('place'); return;   // sidebar -> inventory
     }
@@ -521,7 +534,7 @@
       setStrip(true, true);
       pick(n, s, 'strip', e);
     };
-    const hint = el('p', 'mc-soon', w); hint.textContent = 'click an item, then click a slot. items here never run out. drop bar items on this window to keep them here.';
+    const hint = el('p', 'mc-soon', w); hint.textContent = 'move items between your inventory and bar by dragging them. click an item to carry it.';
     el('h4', '', w).textContent = 'Inventory';
     el('div', 'mc-grid', w); fillGrid();
     const x = el('button', 'mc-x', w); x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', 'close'); x.onclick = () => { if (!carry) closeInv(); };
@@ -529,11 +542,11 @@
     w.animate([{ transform: 'translateY(16px) scale(.97)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: 'ease-out' });
   }
   function fillGrid() {
-    const g = panel.querySelector('.mc-grid'), total = Math.max(27, Math.ceil(st.inv.length / 9) * 9);
+    const g = panel.querySelector('.mc-grid'), available = st.inv.filter((n) => !st.slots[n]), total = Math.max(27, Math.ceil(available.length / 9) * 9);
     g.innerHTML = '';
     for (let i = 0; i < total; i++) {
-      const s = el('div', 'mc-cell', g), n = st.inv[i];
-      if (n) { s.dataset.n = n; s.dataset.tip = label(n); s.innerHTML = `<img src="${st.urls[n]}" alt="${label(n)}">`; s.onclick = (e) => { if (!carry) pick(n, s, 'copy', e); }; }
+      const s = el('div', 'mc-cell', g), n = available[i];
+      if (n) { s.dataset.n = n; s.dataset.tip = label(n); s.innerHTML = `<img src="${st.urls[n]}" alt="${label(n)}">`; s.onclick = (e) => { if (!carry) pick(n, s, 'inventory', e); }; }
     }
   }
   function closeInv() {

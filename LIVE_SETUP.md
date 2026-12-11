@@ -39,3 +39,10 @@ create policy "uploads add"  on storage.objects for insert to authenticated with
 Keep-alive (optional): add repo secrets SUPABASE_URL and SUPABASE_KEY so `.github/workflows/keepalive.yml`
 can ping the project. Opening the site regularly also counts as activity.
 Never put a `service_role` key anywhere in this project.
+
+## Adding songs
+
+Put audio files in `content/songs/` (`mp3`, `m4a`, `aac`, `ogg`, `oga`, `wav`, `flac`, or `webm`).
+The filename becomes the displayed title. For cover art, add an image with the same filename,
+such as `song-name.mp3` and `song-name.jpg`. Run `npm run build` to encrypt and include the songs;
+the player loads audio only after someone presses play.
