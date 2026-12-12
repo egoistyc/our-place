@@ -1,13 +1,21 @@
-// Compresses images, encrypts everything, writes it to docs/data/.
+// Compresses images and keeps encrypted songs under 1 MB in docs/data/.
 // Run with:  npm run build
-import { readdir, readFile, writeFile, mkdir, stat, access, unlink } from 'node:fs/promises';
+import { readdir, readFile, writeFile, mkdir, stat, access, unlink, mkdtemp, rm } from 'node:fs/promises';
 import { createHash, randomBytes, pbkdf2Sync, createCipheriv, createDecipheriv } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
-import readline from 'node:readline/promises';
+import { promptHidden } from '../hidden-prompt.js';
 import sharp from 'sharp';
+import ffmpegPath from 'ffmpeg-static';
 
 const ITER = 600000;
 const DATA = 'docs/data';
+const ENCRYPTION_OVERHEAD = 12 + 16;
+const SONG_SIZE_LIMIT = 900 * 1024;
+const SONG_RAW_LIMIT = 1_000_000 - ENCRYPTION_OVERHEAD;
+const execFileAsync = promisify(execFile);
 const IMG = /\.(jpe?g|png|webp|gif|bmp|tiff?)$/i;
 const sha = (b) => createHash('sha256').update(b).digest('hex').slice(0, 20);
 const exists = (p) => access(p).then(() => true, () => false);
@@ -15,9 +23,11 @@ const exists = (p) => access(p).then(() => true, () => false);
 // ---- passphrase + key ----
 let pass = process.env.PASSPHRASE;
 if (!pass) {
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  pass = await rl.question('Passphrase (the one you will share with him): ');
-  rl.close();
+  try { pass = await promptHidden('Passphrase: '); }
+  catch (error) {
+    if (error.code === 'ABORT_ERR') process.exit(130);
+    throw error;
+  }
 }
 if (pass.length < 12) { console.error('Too short. Use 4+ random words (12+ characters).'); process.exit(1); }
 
@@ -98,6 +108,34 @@ async function stickers() {
 
 const AUDIO = /\.(mp3|m4a|aac|ogg|oga|wav|flac|webm)$/i;
 const SONG_MIME = { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', oga: 'audio/ogg', wav: 'audio/wav', flac: 'audio/flac', webm: 'audio/webm' };
+async function compressSong(src, filename) {
+  if (!ffmpegPath) throw new Error('FFmpeg is unavailable; cannot compress songs on this platform.');
+  const dir = await mkdtemp(path.join(tmpdir(), 'our-place-song-'));
+  const input = path.join(dir, `input${path.extname(filename).toLowerCase()}`);
+  const output = path.join(dir, 'output.ogg');
+  try {
+    await writeFile(input, src);
+    let bitrate = 64;
+    while (bitrate >= 16) {
+      try {
+        await execFileAsync(ffmpegPath, [
+          '-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-i', input,
+          '-vn', '-ac', '1', '-codec:a', 'libopus', '-b:a', `${bitrate}k`,
+          '-vbr', 'constrained', '-application', 'audio', '-map_metadata', '-1', output,
+        ], { windowsHide: true });
+      } catch (error) {
+        throw new Error(`Could not compress song "${filename}": ${error.stderr || error.message}`, { cause: error });
+      }
+      const compressed = await readFile(output);
+      if (compressed.length <= SONG_SIZE_LIMIT && compressed.length < src.length) return compressed;
+      if (bitrate === 16) break;
+      bitrate = Math.max(16, Math.floor(bitrate * 0.85));
+    }
+    throw new Error(`Could not compress song "${filename}" below 900 KB without reducing it below 16 kbps.`);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
 async function songs() {
   const dir = 'content/songs';
   await mkdir(dir, { recursive: true });
@@ -105,8 +143,16 @@ async function songs() {
   const covers = new Map(files.filter((f) => IMG.test(f)).map((f) => [path.parse(f).name.toLowerCase(), f]));
   const items = [];
   for (const f of files.filter((name) => AUDIO.test(name))) {
-    const src = await readFile(path.join(dir, f)), id = sha(src) + '-song';
-    await ensure(id, async () => src);
+    const src = await readFile(path.join(dir, f));
+    let data = src, mime;
+    if (src.length > SONG_SIZE_LIMIT) {
+      const smaller = await compressSong(src, f);
+      if (smaller.length >= src.length) throw new Error(`Compressed song "${f}" is not smaller than its source.`);
+      if (smaller.length > SONG_RAW_LIMIT) throw new Error(`Compressed song "${f}" exceeds the 1 MB encrypted asset limit.`);
+      data = smaller; mime = 'audio/ogg';
+    }
+    const id = sha(data) + '-song';
+    await ensure(id, () => data);
     const coverFile = covers.get(path.parse(f).name.toLowerCase());
     let cover;
     if (coverFile) {
@@ -115,7 +161,7 @@ async function songs() {
       await ensure(`${cover}-sc`, () => sharp(image).resize({ width: 480, height: 480, fit: 'cover', withoutEnlargement: true }).webp({ quality: 78 }).toBuffer());
     }
     const ext = path.extname(f).slice(1).toLowerCase();
-    items.push({ id, title: path.parse(f).name.replace(/[-_]+/g, ' '), mime: SONG_MIME[ext] || 'application/octet-stream', cover });
+    items.push({ id, title: path.parse(f).name.replace(/[-_]+/g, ' '), mime: mime || SONG_MIME[ext] || 'application/octet-stream', cover });
   }
   return items;
 }

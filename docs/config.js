@@ -7,6 +7,8 @@ window.CFG = {
 
   since: '2026-04-29',                 // optional: 'YYYY-MM-DD' shows "N days of us"
   birthday: '',              // optional: 'MM-DD' shows a countdown
+  easterEggs: {               // add "code": "surprise message" pairs when ready
+  },
   notes: [                   // one is shown per day on the home page. Add your in-jokes!
     'drink some water. that is the whole note.',
     'you are doing better than you think.',

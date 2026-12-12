@@ -50,7 +50,7 @@ nav button:hover { background: var(--lav); } nav button.on { background: var(--p
 #liveSt, #decorSt { display: block; margin-bottom: .6rem; }
 
 /* picture frames: lace, stitching and bows */
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 1.8rem 1.4rem; padding: .8rem 0; }
+#g-gallery, #g-screenshots { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 1.8rem 1.4rem; padding: .8rem 0; }
 .tile { position: relative; padding: 18px 16px 10px; border: 2px solid var(--ink); border-radius: 12px; box-shadow: 0 3px 0 rgba(42,27,77,.35); transform: rotate(-1.2deg); text-align: left;
   background-image: var(--bow), var(--bow), var(--bow), var(--bow); background-size: 38px 26px; background-repeat: no-repeat;
   background-position: -6px -4px, right -6px top -4px, -6px bottom -4px, right -6px bottom -4px; }
@@ -91,9 +91,9 @@ dialog::backdrop { background: rgba(14, 8, 30, .88); }
 
 /* stickers + tray */
 .view { position: relative; min-height: 45vh; }
-#stickerLayer { position: absolute; inset: 0; pointer-events: none; overflow: visible; z-index: 2; }
+#stickerLayer { position: absolute; inset: 0; pointer-events: none; overflow: visible; z-index: 60; }
 #stickerEditLayer { position: absolute; inset: 0; pointer-events: none; overflow: visible; z-index: 1000; }
-.stk-wrap { position: absolute; pointer-events: none; touch-action: none; user-select: none; }
+.stk-wrap { position: absolute; z-index: 60; pointer-events: none; touch-action: none; user-select: none; }
 .stk { display: block; width: 100%; max-width: none; height: auto; pointer-events: auto; cursor: move; touch-action: none; user-select: none; filter: drop-shadow(0 2px 3px rgba(0,0,0,.4)); }
 .stk-wrap:not(.selected) .stk { pointer-events: none; }
 .stk:active { cursor: grabbing; }

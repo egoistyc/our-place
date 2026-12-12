@@ -1,131 +1,298 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow">
-<title>·</title>
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="minecraft.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#a99bf0">
+  <title>our place</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=20261213">
+  <link rel="stylesheet" href="display.css">
+  <link rel="stylesheet" href="minecraft.css">
+  <link rel="stylesheet" href="app-theme.css?v=20261213">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            alice: '#E2ECF5',
+            wisteria: '#A4A7E3',
+            majorelle: '#6A4DD4',
+            orchid: '#6E3377',
+            ink: '#2a1f5c',
+            dusk: '#6b5fa8',
+            blush: '#ff8fbd',
+            peach: '#ffc9a8',
+            butter: '#fff1c9'
+          },
+          fontFamily: {
+            display: ['Plus Jakarta Sans', 'sans-serif'],
+            mono: ['DM Mono', 'monospace'],
+            hand: ['Caveat', 'cursive']
+          }
+        }
+      }
+    };
+  </script>
 </head>
-<body>
-<p id="loadErr" role="alert" hidden>Couldn't load the site. Check your connection and try again.</p>
+<body data-theme="home">
+  <div class="scene" data-scene="home" aria-hidden="true">
+    <div class="sun"></div>
+    <div class="floor"></div>
+  </div>
+  <div class="scene" data-scene="drawings" aria-hidden="true">
+    <div class="sun"></div>
+    <div class="slats"></div>
+    <svg class="palm l" viewBox="0 0 200 240" fill="none" aria-hidden="true">
+      <path d="M92 240C111 166 121 88 100 19M101 62C68 12 34 8 10 20c36 9 54 28 91 56M103 89c13-59 44-80 77-81-25 20-40 44-76 91M103 111C60 69 27 73 4 88c36 1 61 14 99 40M108 76c-2-41 11-63 30-76-4 30-3 49-27 79" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+    </svg>
+    <svg class="palm r" viewBox="0 0 200 240" fill="none" aria-hidden="true">
+      <path d="M92 240C111 166 121 88 100 19M101 62C68 12 34 8 10 20c36 9 54 28 91 56M103 89c13-59 44-80 77-81-25 20-40 44-76 91M103 111C60 69 27 73 4 88c36 1 61 14 99 40M108 76c-2-41 11-63 30-76-4 30-3 49-27 79" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+    </svg>
+  </div>
+  <div class="scene" data-scene="nonsense" aria-hidden="true">
+    <div class="checks"></div>
+  </div>
+  <div class="scene" data-scene="stuff" aria-hidden="true">
+    <div class="dotgrid"></div>
+  </div>
+  <div id="blinds" aria-hidden="true"></div>
 
-<div id="app" hidden>
-  <div class="win">
-    <div class="tb"><span class="ti">♡ <b id="logo">A Little Place Between Us</b></span><span class="wb"><i>–</i><i>▢</i><button type="button" class="x" id="lock" aria-label="lock the site">lock</button></span></div>
-    <div class="valance"></div>
-    <div class="wbody">
-      <header><nav>
-        <button data-view="home" class="on">home</button>
-        <button data-view="gallery">drawings</button>
-        <button data-view="screenshots">nonsense</button>
-        <button data-view="stuff">stuff</button>
-      </nav></header>
+  <p id="loadErr" class="fixed left-1/2 top-4 z-[80] -translate-x-1/2 rounded-xl bg-rose-100 px-4 py-2 text-sm text-rose-900 shadow-lg" hidden></p>
 
-      <section id="v-home" class="view">
-        <div class="hero">
-          <div class="hero-copy">
-            <span class="eyebrow">A LITTLE PLACE BETWEEN US</span>
-            <p class="hello" id="hello"></p>
-            <p id="note" class="note"></p>
-            <p id="counts" class="hero-counts"></p>
-            <p id="days" class="hero-days"></p>
+  <div id="app" class="max-w-5xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-28" hidden>
+    <header class="sticky top-2 z-50 mb-7 rounded-2xl border border-white/70 bg-white/75 px-4 py-3 shadow-lg shadow-violet-900/10 backdrop-blur-xl sm:px-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <button id="logo" class="flex items-center gap-2 text-left" aria-label="our place home">
+          <span class="flex h-9 w-9 items-center justify-center rounded-xl border border-white/80 bg-white/80 text-lg text-majorelle">♡</span>
+          <span>
+            <span class="block font-display text-sm font-extrabold tracking-tight text-ink">our place</span>
+            <span class="block font-mono text-[9px] uppercase tracking-[.18em] text-dusk">a little corner, just ours</span>
+          </span>
+        </button>
+        <nav class="hidden items-center gap-1 rounded-full border border-white/70 bg-white/55 p-1 sm:flex" aria-label="Main pages">
+          <button class="nav-tab is-active rounded-full border border-transparent px-4 py-2 text-xs text-dusk" data-view="home">Home</button>
+          <button class="nav-tab rounded-full border border-transparent px-4 py-2 text-xs text-dusk" data-view="gallery">Drawings</button>
+          <button class="nav-tab rounded-full border border-transparent px-4 py-2 text-xs text-dusk" data-view="screenshots">Nonsense</button>
+          <button class="nav-tab rounded-full border border-transparent px-4 py-2 text-xs text-dusk" data-view="stuff">Little things</button>
+        </nav>
+        <div class="flex items-center gap-2">
+          <span class="connection-status" aria-live="polite"><span class="status-dot" aria-hidden="true"></span><span id="liveSt" class="font-mono text-[10px] text-dusk">connecting…</span></span>
+          <span id="clockChip" class="hidden rounded-full border border-white/80 bg-white/65 px-3 py-2 font-mono text-[10px] text-dusk md:inline-flex">◷</span>
+          <button id="lock" class="rounded-full border border-white/80 bg-white/70 px-3.5 py-2 text-xs font-semibold text-ink transition hover:bg-white" aria-label="Lock and leave">lock</button>
+        </div>
+      </div>
+      <nav class="mt-3 flex items-center gap-1 overflow-x-auto rounded-full border border-white/70 bg-white/50 p-1 sm:hidden" aria-label="Mobile pages">
+        <button class="nav-tab is-active shrink-0 rounded-full border border-transparent px-3.5 py-2 text-xs text-dusk" data-view="home">Home</button>
+        <button class="nav-tab shrink-0 rounded-full border border-transparent px-3.5 py-2 text-xs text-dusk" data-view="gallery">Drawings</button>
+        <button class="nav-tab shrink-0 rounded-full border border-transparent px-3.5 py-2 text-xs text-dusk" data-view="screenshots">Nonsense</button>
+        <button class="nav-tab shrink-0 rounded-full border border-transparent px-3.5 py-2 text-xs text-dusk" data-view="stuff">Little things</button>
+      </nav>
+    </header>
+
+    <main>
+      <section id="v-home" class="view-section space-y-6">
+        <section class="hero-banner rounded-[28px] p-5 sm:p-8 lg:p-10">
+          <div class="hero-arc"></div>
+          <div class="hero-dots absolute inset-0 opacity-30"></div>
+          <div class="hero-checker"></div>
+          <div class="relative grid items-center gap-8 md:grid-cols-12">
+            <div class="md:col-span-7">
+              <p class="mb-3 flex items-center gap-2 font-mono text-[10px] uppercase tracking-[.2em] text-white/75"><span class="h-px w-7 bg-white/70"></span> our little archive <span class="text-butter">♡</span></p>
+              <h1 class="font-display text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-5xl">
+                <span id="hello">good evening</span><br>
+                <span class="text-butter">welcome to our corner.</span>
+              </h1>
+              <p id="note" class="mt-4 max-w-xl text-sm leading-relaxed text-white/85 sm:text-base">a quiet place for everything we want to keep.</p>
+              <div class="mt-6 flex flex-wrap items-center gap-2">
+                <button data-view="gallery" class="rounded-full border border-white/45 bg-white/20 px-4 py-2.5 text-xs font-semibold text-white backdrop-blur transition hover:bg-white/30">wander through drawings <span class="ml-1">↗</span></button>
+                <span id="days" class="font-mono text-[10px] text-white/75"></span>
+              </div>
+              <p id="heroClock" class="mt-6 font-mono text-[10px] tracking-wide text-white/55"></p>
+            </div>
+            <div class="md:col-span-5 md:justify-self-end">
+              <button data-view="gallery" class="group relative block aspect-[4/4.3] w-full max-w-[280px] overflow-hidden rounded-2xl border-[3px] border-white/80 bg-white/20 shadow-2xl sm:max-w-[300px]">
+                <img id="heroFeaturedImg" alt="A favorite drawing from our gallery" class="h-full w-full object-cover object-center">
+                <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink/70 via-transparent to-majorelle/10"></div>
+                <span class="absolute left-3 top-3 flex h-7 w-7 items-center justify-center rounded-lg border border-white bg-white/80 text-xs text-majorelle">♡</span>
+                <span class="absolute inset-x-3 bottom-3 flex items-center justify-between rounded-xl border border-white bg-white/80 px-3 py-2 backdrop-blur-md">
+                  <span id="heroImgTag" class="truncate font-mono text-[11px] text-ink">our favorite frame</span>
+                  <span class="font-mono text-[10px] uppercase text-majorelle">open ↗</span>
+                </span>
+              </button>
+            </div>
           </div>
-          <div class="hero-image-placeholder" role="img" aria-label="Empty space for a photo"></div>
-        </div>
-        <div class="home-links" aria-label="Explore">
-          <button class="home-card artwork-card" type="button" data-view="gallery">
-            <span class="home-card-icon" aria-hidden="true">✿</span>
-            <span class="home-card-copy"><b>Drawings</b><small>little works of art</small></span>
-            <span class="home-card-arrow" aria-hidden="true">›</span>
-          </button>
-          <button class="home-card nonsense-card" type="button" data-view="screenshots">
-            <span class="home-card-icon" aria-hidden="true">♡</span>
-            <span class="home-card-copy"><b>Nonsense</b><small>our favorite moments</small></span>
-            <span class="home-card-arrow" aria-hidden="true">›</span>
-          </button>
-          <button class="home-card stuff-card" type="button" data-view="stuff">
-            <span class="home-card-icon" aria-hidden="true">✉</span>
-            <span class="home-card-copy"><b>Little things</b><small>gifts and letters</small></span>
-            <span class="home-card-arrow" aria-hidden="true">›</span>
-          </button>
-        </div>
-        <div class="home-storage">
-          <div class="storage-heading"><b>Our little archive</b><small id="liveSt" role="status"></small></div>
-          <div class="store"><progress id="store" max="1073741824" value="0"></progress><progress id="store2" max="1073741824" value="0"></progress><small id="storeTxt"></small></div>
-        </div>
+        </section>
+
+        <section class="grid grid-cols-1 items-start gap-5 md:grid-cols-12">
+          <div class="space-y-3.5 md:col-span-4">
+            <div class="flex items-center justify-between px-1">
+              <button data-view="gallery" class="flex items-center gap-1.5 font-display text-lg font-bold text-ink transition hover:text-majorelle">Drawings <span class="text-base text-majorelle">›</span></button>
+              <span id="homeDrawingsCount" class="font-mono text-[11px] text-ink/60"></span>
+            </div>
+            <div id="homeGalleryPreview" class="grid grid-cols-2 gap-3"></div>
+            <div id="extra-drawing-slot" hidden>
+              <button data-view="gallery" class="w-full rounded-2xl border border-dashed border-majorelle/55 bg-white/40 px-4 py-3 text-xs font-mono text-ink transition hover:bg-white/70">open the gallery to add a drawing ↗</button>
+            </div>
+            <button data-view="gallery" class="bento-card w-full rounded-2xl py-3 text-xs font-semibold tracking-wide text-ink transition hover:bg-majorelle hover:text-white sm:text-sm">View More</button>
+          </div>
+
+          <div class="space-y-3.5 md:col-span-4">
+            <div class="flex items-center justify-between px-1">
+              <button data-view="screenshots" class="font-display text-lg font-bold text-ink transition hover:text-majorelle">Nonsense <span class="text-majorelle">›</span></button>
+              <span class="font-mono text-[11px] text-ink/60">little moments</span>
+            </div>
+            <div id="nonsense-pill-list" class="space-y-2.5"></div>
+            <button data-view="screenshots" class="bento-card w-full rounded-2xl py-3 text-xs font-semibold tracking-wide text-ink transition hover:bg-majorelle hover:text-white sm:text-sm">See our moments</button>
+          </div>
+
+          <div class="space-y-3.5 md:col-span-4">
+            <div class="flex items-center justify-between px-1">
+              <span class="font-display text-lg font-bold text-ink">Birthday corner</span>
+              <span class="font-mono text-[11px] text-ink/60">for the big day</span>
+            </div>
+            <div class="birthday-card relative flex min-h-[13.5rem] flex-col justify-between overflow-hidden rounded-2xl border border-white/80 p-5 shadow-lg shadow-violet-900/10">
+              <div>
+                <p class="font-mono text-[10px] uppercase tracking-[.18em] text-majorelle">counting down</p>
+                <p id="birthdayCountdown" class="mt-3 font-display text-3xl font-extrabold leading-tight text-ink">ideas welcome</p>
+                <p id="birthdayDate" class="mt-2 text-xs leading-relaxed text-dusk">a little place for birthday plans.</p>
+              </div>
+              <span class="birthday-cake self-end" aria-hidden="true">🎂</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="bento-card rounded-2xl p-4 sm:p-5">
+          <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2"><span class="text-sm text-majorelle">♡</span><h2 class="font-display text-sm font-bold text-ink">Our little archive</h2></div>
+          </div>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <div><div class="mb-1.5 flex justify-between font-mono text-[10px] text-dusk"><span>encrypted archive</span><span id="archiveUsed"></span></div><progress id="store" max="1073741824" value="0" class="archive-progress"></progress></div>
+            <div><div class="mb-1.5 flex justify-between font-mono text-[10px] text-dusk"><span>our uploads</span><span id="uploadsUsed"></span></div><progress id="store2" max="1073741824" value="0" class="archive-progress"></progress></div>
+          </div>
+          <p id="storeTxt" class="mt-3 font-mono text-[10px] leading-relaxed text-dusk"></p>
+        </section>
       </section>
-      <section id="v-gallery" class="view" hidden><div id="g-gallery" class="grid"></div></section>
-      <section id="v-screenshots" class="view" hidden><div id="g-screenshots" class="grid"></div></section>
-      <section id="v-stuff" class="view" hidden>
-        <h2>stuff</h2>
-        <p class="stuff-intro">little things, saved for you</p>
-        <div id="inv" class="inv"></div>
-        <div id="gift" class="giftview" hidden></div>
-        <details class="wl"><summary>write a letter</summary>
-          <form id="lform">
-            <input id="lf" placeholder="from (your name)" required maxlength="30">
-            <input id="lt" placeholder="title" required maxlength="80">
-            <textarea id="lb" placeholder="dear…" rows="5" required maxlength="8000"></textarea>
-            <label>seal until <input id="lu" type="date"> <small>(optional)</small></label>
-            <button>send</button>
-          </form>
-        </details>
+
+      <section id="v-gallery" class="view-section bento-card" hidden>
+        <div class="mb-5 flex flex-wrap items-end justify-between gap-4">
+          <div><p class="mb-1 font-mono text-[10px] uppercase tracking-[.2em] text-majorelle">01 // little works of art</p><h2 class="font-display text-3xl font-extrabold text-ink sm:text-4xl">Drawings</h2><p class="mt-2 text-sm text-dusk">A gallery of the things we've made and kept.</p></div>
+          <button id="blindsBtn" class="rounded-full border border-white/80 bg-white/70 px-4 py-2.5 text-xs font-semibold text-ink transition hover:bg-white" onclick="toggleBlinds()">☰ pull the blinds</button>
+        </div>
+        <div id="galleryUploadHost"></div>
+        <div id="g-gallery" class="grid gallery-grid"></div>
       </section>
-    </div>
+
+      <section id="v-screenshots" class="view-section space-y-6" hidden>
+        <section class="bento-card rounded-[28px] p-5 sm:p-8">
+          <div class="mb-5 flex flex-wrap items-end justify-between gap-4">
+            <div><p class="mb-1 font-mono text-[10px] uppercase tracking-[.2em] text-majorelle">02 // saved in the margins</p><h2 class="font-display text-3xl font-extrabold text-ink sm:text-4xl">Nonsense</h2><p class="mt-2 text-sm text-dusk">Small thoughts, screenshots, and moments worth keeping.</p></div>
+            <div class="flex gap-2"><button class="rounded-full border border-white/80 bg-white/70 px-4 py-2.5 text-xs font-semibold text-ink transition hover:bg-white" onclick="randomThought()">♡ random thought</button><button class="rounded-full bg-majorelle px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-orchid" onclick="addNewNonsensePrompt()">+ add a note</button></div>
+          </div>
+          <div id="nonsense-board" class="grid gap-4 sm:grid-cols-2">
+            <article class="sticky p-4"><div class="mb-2 flex items-center justify-between pr-6 font-mono text-[10px] text-dusk"><span>PINNED THOUGHT</span><span>♡</span></div><p class="font-hand text-2xl leading-snug text-ink">even the quiet days belong to us.</p></article>
+            <article class="sticky p-4"><div class="mb-2 flex items-center justify-between pr-6 font-mono text-[10px] text-dusk"><span>A LITTLE REMINDER</span><span>♡</span></div><p class="font-hand text-2xl leading-snug text-ink">save the small things; they become the big things.</p></article>
+          </div>
+        </section>
+        <section class="bento-card rounded-[28px] p-5 sm:p-8">
+          <div class="mb-5"><p class="mb-1 font-mono text-[10px] uppercase tracking-[.2em] text-majorelle">the camera roll</p><h3 class="font-display text-xl font-bold text-ink">Saved moments</h3></div>
+          <div id="g-screenshots" class="grid gallery-grid"></div>
+        </section>
+      </section>
+
+      <section id="v-stuff" class="view-section bento-card" hidden>
+        <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+          <div><p class="mb-1 font-mono text-[10px] uppercase tracking-[.2em] text-majorelle">03 // folded and kept</p><h2 class="font-display text-3xl font-extrabold text-ink sm:text-4xl">Little things</h2><p class="mt-2 text-sm text-dusk">Gifts, letters, and things waiting for the right day.</p></div>
+          <span class="rounded-full border border-white/80 bg-white/70 px-4 py-2 font-mono text-[10px] text-dusk">for us, always ♡</span>
+        </div>
+        <div id="gift" class="giftview mb-6" hidden></div>
+        <section class="rounded-2xl border border-white/80 bg-white/45 p-4 sm:p-5">
+          <div class="mb-4"><p class="font-mono text-[10px] uppercase tracking-[.18em] text-majorelle">sealed with a little love</p><h3 class="mt-1 font-display text-lg font-bold text-ink">Things we keep</h3></div>
+          <div id="inv" class="mb-5 grid gap-3 sm:grid-cols-2"></div>
+          <details class="rounded-xl border border-white/80 bg-white/60 p-4">
+            <summary class="cursor-pointer font-display text-sm font-semibold text-ink">Write a letter</summary>
+            <form id="lform" class="mt-4 grid gap-3">
+              <input id="lt" maxlength="80" placeholder="a little title" required>
+              <textarea id="lb" maxlength="4000" rows="5" placeholder="write something for later..." required></textarea>
+              <div class="grid gap-3 sm:grid-cols-2"><input id="lf" maxlength="40" placeholder="from"><input id="lu" type="date" aria-label="Unlock date"></div>
+              <button class="rounded-xl bg-majorelle px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-orchid">seal this letter</button>
+            </form>
+          </details>
+        </section>
+      </section>
+    </main>
   </div>
 
-  <aside id="tray">
-    <div id="trayBox" hidden>
-      <div id="palette" class="palette"></div>
-      <small>add a sticker, then drag it where you want. drag onto a drawing to attach it; attached stickers follow it when zoomed. double-click to edit; click outside once to finish.</small>
-    </div>
-    <button id="trayBtn">🎀 stickers</button>
-  </aside>
+  <div id="modalBackdrop" class="fixed inset-0 z-[90] hidden flex items-center justify-center bg-ink/45 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <section class="w-full max-w-lg rounded-3xl border border-white/80 bg-[#fffaf3] p-5 shadow-2xl sm:p-7">
+      <div class="mb-4 flex items-start justify-between gap-3"><h2 id="modalTitle" class="font-display text-xl font-bold text-ink"></h2><button aria-label="Close dialog" onclick="closeModal()" class="flex h-8 w-8 items-center justify-center rounded-full bg-majorelle/10 text-ink hover:bg-blush">×</button></div>
+      <div id="modalBody" class="space-y-3"></div>
+    </section>
+  </div>
 
-  <aside id="music" hidden aria-label="music player">
-    <div class="music-titlebar">
-      <span class="music-title">♫ little music corner</span>
-      <button id="musicClose" type="button" aria-label="close music player">×</button>
-    </div>
+  <div class="fixed bottom-4 left-4 z-40 flex gap-2">
+    <button id="wishesTab" class="rounded-full border border-white/80 bg-white/80 px-3 py-3 font-mono text-[10px] text-ink shadow-lg backdrop-blur transition hover:-translate-y-0.5 sm:px-4 sm:text-[11px]" onclick="openWishesModal()">♡ wishes</button>
+    <button id="trayBtn" class="rounded-full border border-white/80 bg-white/80 px-3 py-3 font-mono text-[10px] text-ink shadow-lg backdrop-blur transition hover:-translate-y-0.5 sm:px-4 sm:text-[11px]">♡ stickers</button>
+    <button id="paintTab" class="rounded-full border border-white/80 bg-white/80 px-3 py-3 font-mono text-[10px] text-ink shadow-lg backdrop-blur transition hover:-translate-y-0.5 sm:px-4 sm:text-[11px]" aria-label="Open paint panel" hidden>✎ paint</button>
+  </div>
+  <button id="musicTab" class="fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full border border-white/80 bg-white/80 px-4 py-3 font-mono text-[11px] text-ink shadow-lg backdrop-blur transition hover:-translate-y-0.5" hidden><span class="music-ico">♫</span><span id="songCount">songs</span><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span></button>
+
+  <div id="trayBox" class="fixed bottom-16 left-4 z-40 w-[min(360px,calc(100vw-2rem))] rounded-2xl border border-white/80 bg-white/90 p-3 shadow-xl backdrop-blur-xl" hidden>
+    <p class="mb-2 font-display text-xs font-bold text-ink">Pick a sticker · tap to place</p><div id="palette" class="palette flex flex-wrap gap-2"></div>
+  </div>
+  <aside id="music" class="fixed bottom-16 right-4 z-40 w-[min(360px,calc(100vw-2rem))] rounded-2xl border border-white/80 bg-white/90 p-4 shadow-xl backdrop-blur-xl" hidden>
+    <div class="music-titlebar"><strong class="music-title">♫ little music corner</strong><button id="musicClose" aria-label="Close player">×</button></div>
     <div class="music-body">
       <div class="music-head">
-        <img id="songCover" alt="" hidden>
-        <div><b id="songTitle">choose a song</b><small id="songStatus">from our little playlist</small></div>
+        <img id="songCover" alt="Song cover" hidden>
+        <div><p id="songTitle"></p><p id="songStatus"></p></div>
       </div>
-      <audio id="songAudio" preload="none"></audio>
       <div class="music-progress">
         <div class="music-time"><span id="songCurrentTime">0:00</span><span id="songDuration">0:00</span></div>
-        <input id="songSeek" type="range" min="0" max="1000" value="0" step="1" aria-label="seek through song" disabled>
+        <input id="songSeek" type="range" min="0" max="1000" value="0" aria-label="Seek song">
       </div>
       <div class="music-controls">
-        <select id="songSelect" aria-label="choose a song"></select>
-        <button id="songBack" type="button" aria-label="back 7 seconds" title="Back 7 seconds">↶ 7s</button>
-        <button id="songPlay" type="button" aria-label="play song">play</button>
-        <button id="songNext" type="button" aria-label="play next song">next</button>
-        <button id="songStop" type="button" aria-label="stop song">stop</button>
+        <label class="sr-only" for="songSelect">Choose a song</label><select id="songSelect"></select>
+        <button id="songPlay" aria-label="play song">play</button>
+        <button id="songNext" aria-label="Next song">next ↗</button>
+        <button id="songStop">stop</button>
       </div>
     </div>
+    <audio id="songAudio" preload="none"></audio>
   </aside>
-  <button id="musicTab" type="button" hidden>♫ songs</button>
 
-  <aside id="paint">
-    <button id="paintTab">✎ paint</button>
-    <div class="tb"><span class="ti">🎨 untitled - Paint</span><span class="wb"><i class="x" id="paintX">✕</i></span></div>
-    <div class="menu"><button id="save">💾 save</button><button id="undo">undo mine</button><button id="clear">clear all</button></div>
-    <div class="pbody">
-      <div id="cvWrap"><canvas id="cv" width="1000" height="640"></canvas></div>
-      <div class="ptools"><span id="swatches"></span><label>brush <input id="size" type="range" min="2" max="30" value="6"></label></div>
-      <small>white is the eraser. what you draw shows up for both of you. save keeps it below.</small>
-      <div class="saved"><b>saved drawings</b><div id="saved"></div></div>
-    </div>
-  </aside>
-</div>
+  <div id="tray" class="fixed bottom-16 left-4 z-30"></div>
+  <div id="paintDock" class="paint-dock" hidden>
+    <section id="paint" class="paint-panel">
+      <div class="paint-titlebar"><strong>Our shared canvas</strong><button id="paintX" aria-label="Close canvas">×</button></div>
+      <div class="paint-toolbar">
+        <button id="save">save drawing</button>
+        <button id="undo">undo mine</button>
+        <button id="clear">clear all</button>
+      </div>
+      <div id="cvWrap"><canvas id="cv" width="1000" height="640" aria-label="Shared drawing canvas"></canvas></div>
+      <div class="paint-controls">
+        <div id="swatches" aria-label="Brush colours"></div>
+        <label>brush <input id="size" type="range" min="1" max="28" value="6"></label>
+      </div>
+      <p class="paint-hint">White is the eraser. What you draw shows up for both of you. Save keeps it below.</p>
+      <h3 class="saved-heading">Saved drawings</h3>
+      <div id="saved"></div>
+    </section>
+  </div>
 
-<dialog id="lb2"><div id="lbImageWrap" class="lb-image-wrap"><img id="lbImg" alt=""></div><p id="lbCap"></p><button id="lbClose" aria-label="close">×</button></dialog>
-<script src="config.js"></script>
-<script src="minecraft.js"></script>
-<script src="app.js"></script>
+  <dialog id="lb2" class="max-w-[min(92vw,1000px)]">
+    <button id="lbClose" class="rounded-full bg-majorelle/10 text-ink" aria-label="Close image">×</button>
+    <div id="lbStage"><div id="lbImageWrap" class="lb-image-wrap"><img id="lbImg" class="max-h-[78vh] max-w-full rounded-xl object-contain" alt=""></div></div>
+    <p id="lbCap" class="mt-2 text-center font-hand text-xl text-ink"></p>
+  </dialog>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="config.js"></script>
+  <script src="minecraft.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>

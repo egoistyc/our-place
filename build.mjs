@@ -3,7 +3,7 @@
 import { readdir, readFile, writeFile, mkdir, stat, access, unlink } from 'node:fs/promises';
 import { createHash, randomBytes, pbkdf2Sync, createCipheriv, createDecipheriv } from 'node:crypto';
 import path from 'node:path';
-import readline from 'node:readline/promises';
+import { promptHidden } from './hidden-prompt.js';
 import sharp from 'sharp';
 
 const ITER = 600000;
@@ -15,9 +15,11 @@ const exists = (p) => access(p).then(() => true, () => false);
 // ---- passphrase + key ----
 let pass = process.env.PASSPHRASE;
 if (!pass) {
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  pass = await rl.question('Passphrase : ');
-  rl.close();
+  try { pass = await promptHidden('Passphrase : '); }
+  catch (error) {
+    if (error.code === 'ABORT_ERR') process.exit(130);
+    throw error;
+  }
 }
 if (pass.length < 12) { console.error('Too short. Use 4+ random words (12+ characters).'); process.exit(1); }
 

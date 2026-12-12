@@ -282,7 +282,7 @@
       sfx('drink'); burst(cx, cy - 10, ['#ff7ac8', '#ffb3e6', '#fff'], 14, { spread: 40, up: 40, size: 7 }); pop('glug glug', cx, cy - 20, '#ffb3e6');
       f.firstChild.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(-35deg) translateY(-6px)' }, { transform: 'rotate(0)' }], { duration: 650, easing: 'ease-in-out' });
     } else if (n === 'enchanted') {
-      burst(cx, cy, ['#d9a8ff', '#a86bff', '#fff', '#ffe27a'], 16, { spread: 50, up: 30, size: 6 }); pop('✦', cx, cy - 10, '#d9a8ff');
+      burst(cx, cy, ['#d9a8ff', '#a86bff', '#fff', '#ffe27a'], 16, { spread: 50, up: 30, size: 6 }); pop('♡', cx, cy - 10, '#d9a8ff');
     } else { burst(cx, cy, ['#fff', '#ddd'], 6, { spread: 28, size: 4 }); }
   }
 

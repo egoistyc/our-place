@@ -15,11 +15,15 @@ const today = () => new Date().toLocaleDateString('en-CA');
 const dev = ls.get('pp-dev') || (() => { const d = crypto.randomUUID(); ls.set('pp-dev', d); return d; })();
 const me = () => dev; // per-device id, only used for "undo mine"
 let key, authPw, manifest, token;
-const S = { letters: new Map(), stk: new Map(), str: new Map(), imgs: new Map(), sav: new Map(), frm: new Map(), hid: new Set(), last: 0, dirtyImg: false };
+const S = { letters: new Map(), stk: new Map(), str: new Map(), imgs: new Map(), sav: new Map(), frm: new Map(), hid: new Set(), nns: new Map(), last: 0, dirtyImg: false };
 try { JSON.parse(ls.get('pp-frm') || '[]').forEach(([k, v]) => S.frm.set(k, v)); JSON.parse(ls.get('pp-hid') || '[]').forEach((k) => S.hid.add(k)); } catch {}   // frame colours + deleted drawings (also kept on this device)
 const keepFrm = () => { ls.set('pp-frm', JSON.stringify([...S.frm])); ls.set('pp-hid', JSON.stringify([...S.hid])); };
 try { JSON.parse(ls.get('pp-stk') || '[]').forEach(([k, v]) => S.stk.set(k, v)); } catch {}
 const keepStk = () => ls.set('pp-stk', JSON.stringify([...S.stk]));
+try { JSON.parse(ls.get('pp-nns') || '[]').forEach(([k, v]) => S.nns.set(k, v)); } catch {}
+const keepNns = () => ls.set('pp-nns', JSON.stringify([...S.nns]));
+let wishes = [];
+try { wishes = JSON.parse(ls.get('pp-wishes') || '[]'); if (!Array.isArray(wishes)) wishes = []; } catch {}
 
 /* ---------- crypto (all in the browser) ---------- */
 async function dec(file, fresh) {
@@ -56,7 +60,7 @@ async function login(pass) {
 }
 
 /* ---------- live sync: an encrypted, append-only log in Supabase ---------- */
-function setSt(t, ok) { const e = $('#liveSt'); if (e) { e.textContent = t; e.style.color = ok ? 'var(--green)' : '#ff8aa1'; } }
+function setSt(t, ok) { const e = $('#liveSt'); if (e) { const color = ok ? 'var(--green)' : '#d95065'; e.textContent = t; e.title = t; e.style.color = color; if (e.parentElement) e.parentElement.style.color = color; } }
 async function lAuth() {
   const r = await fetch(`${BASE}/auth/v1/token?grant_type=password`, { method: 'POST', headers: { apikey: C.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: C.email, password: authPw }) });
   if (!r.ok) { let m = ''; try { const j = await r.json(); m = j.msg || j.error_description || j.message || ''; } catch {} throw new Error(`login failed (${r.status}) ${m}`); }
@@ -89,6 +93,8 @@ function apply(o) {
   else if (o.t === 'sav') o.del ? S.sav.delete(o.u) : S.sav.set(o.u, o);
   else if (o.t === 'frm') { S.frm.set(o.id, o.c); S.dirtyImg = true; keepFrm(); }
   else if (o.t === 'hide') { S.hid.add(o.id); S.dirtyImg = true; keepFrm(); }
+  else if (o.t === 'nns') { S.nns.set(o.u, o); keepNns(); }
+  else if (o.t === 'nndel') { S.nns.delete(o.u); keepNns(); }
   else if (o.t === 'pot') window.mcPot && window.mcPot(o);
 }
 let busy = false;
@@ -99,8 +105,8 @@ async function poll() {
     if (!r.ok) throw new Error(`read failed (${r.status}) ${(await r.text()).slice(0, 140)}`);
     const rows = await r.json(); let bad = 0;
     for (const row of rows) { S.last = row.id; try { apply(await decJ(row.data)); } catch { bad++; } }
-    if (rows.length) { redraw(); renderStk(); renderLetters(); renderSaved(); }
-    if (S.dirtyImg) { S.dirtyImg = false; grid('gallery'); grid('screenshots'); storageBar(); }
+    if (rows.length) { redraw(); renderStk(); renderLetters(); renderSaved(); renderNonsense(); renderHomeNonsense(); }
+    if (S.dirtyImg) { S.dirtyImg = false; grid('gallery'); grid('screenshots'); home(); renderHomeNonsense(); }
     setSt(bad ? `live: ${bad} items could not be decrypted (different passphrase?)` : 'live ✓ connected', !bad);
   } catch (e) { setSt('live error: ' + e.message, false); } finally { busy = false; }
 }
@@ -127,7 +133,7 @@ async function shrink(file, max, q) {
   return new Promise((r) => c.toBlob(r, 'image/webp', q));
 }
 function mkUp(sec) {
-  const section = $('#v-' + sec);
+  const section = $('#galleryUploadHost') || $('#v-' + sec);
   if (section.querySelector('.up')) return;
   const f = document.createElement('form'); f.className = 'up';
   f.innerHTML = '<input type="file" accept="image/*" required><input placeholder="title (optional)" maxlength="60"><label>frame <input type="color" value="#9b6dff"></label><button>add</button><small></small>';
@@ -142,7 +148,7 @@ function mkUp(sec) {
       const et = await encB(new Uint8Array(await t.arrayBuffer())), eb = await encB(new Uint8Array(await big.arrayBuffer()));
       await stPut(id + '-t', et); await stPut(id + '-f', eb);
       const o = { t: 'img', u: crypto.randomUUID(), sec, id, title: title.value.trim() || fl.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' '), date: today(), frame: color.value, mime: big.type || 'image/webp', sz: et.length + eb.length };
-      S.imgs.set(o.u, o); grid(sec); storageBar(); await send(o);
+      S.imgs.set(o.u, o); grid(sec); home(); await send(o);
       f.reset(); msg.textContent = 'added ✓';
     } catch (err) { msg.textContent = err.message; }
     btn.disabled = false;
@@ -152,7 +158,9 @@ function mkUp(sec) {
 function storageBar() {
   const up = [...S.imgs.values(), ...S.sav.values()].reduce((n, o) => n + (o.sz || 0), 0), mb = (x) => (x / 1048576).toFixed(1);
   $('#store').value = manifest.used || 0; $('#store2').value = up;
-  $('#storeTxt').textContent = `GitHub files: ${mb(manifest.used || 0)} MB of 1 GB · uploads: ${mb(up)} MB of about 1 GB (encrypted sizes)`;
+  $('#archiveUsed').textContent = `${mb(manifest.used || 0)} MB / 1 GB`;
+  $('#uploadsUsed').textContent = `${mb(up)} MB / about 1 GB`;
+  $('#storeTxt').textContent = `Built archive: ${mb(manifest.used || 0)} MB of 1 GB · uploads: ${mb(up)} MB of about 1 GB (encrypted sizes)`;
 }
 
 /* ---------- galleries (her build + anything either of you uploaded) ---------- */
@@ -164,6 +172,11 @@ imgUrl.c = {};
 /* the window frame around each drawing: pure CSS, the colour is one variable */
 const FRAME_DEFAULT = '#f2a7cb';
 const frameColor = (it) => S.frm.get(it.id) || (it.frame && it.frame.toLowerCase() !== '#9b6dff' ? it.frame : '') || FRAME_DEFAULT;   // the old default purple means "use the pink"
+function imagesFor(sec) {
+  return [...(manifest[sec] || []), ...[...S.imgs.values()].filter((o) => o.sec === sec).map((o) => ({ ...o, up: 1 }))]
+    .filter((o) => !S.hid.has(o.id))
+    .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+}
 
 function framedTile(it, im, open) {
   const t = document.createElement('div'); t.className = 'tile fr';
@@ -187,7 +200,7 @@ function framedTile(it, im, open) {
 }
 function grid(sec) {
   const el = $('#g-' + sec);
-  const items = [...manifest[sec], ...[...S.imgs.values()].filter((o) => o.sec === sec).map((o) => ({ ...o, up: 1 }))].filter((o) => !S.hid.has(o.id)).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const items = imagesFor(sec);
   el.innerHTML = '';
   if (!items.length) { el.innerHTML = '<p class="empty">nothing here yet.</p>'; return; }
   const io = new IntersectionObserver((es) => es.forEach(async (e) => {
@@ -471,6 +484,8 @@ function anchorForPoint(x, y) {
   }
   const gift = wrap.closest('#gift');
   if (gift && !gift.hidden) return { id: 'gift', key: gift.dataset.stickerKey, x, y, target: gift };
+  const app = wrap.closest('#app');
+  if (app) return { id: 'app', x, y, target: app };
   return null;
 }
 function attachStickerAt(s, wrap, x, y) {
@@ -489,10 +504,15 @@ function attachStickerAt(s, wrap, x, y) {
 function stickerGesture(control, wrap, s, mode, e, direction) {
   e.preventDefault(); e.stopPropagation();
   $$('.stk-wrap.selected').forEach((selected) => { if (selected !== wrap) selected.classList.remove('selected'); });
+  const rect = wrap.getBoundingClientRect(), cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+  if (wrap.parentElement !== stickerEditLayer) {
+    setStickerEditPosition(wrap, cx, cy);
+    stickerEditLayer.append(wrap);
+    place(wrap, s);
+  }
   wrap.classList.add('selected');
   control.setPointerCapture(e.pointerId);
   const startX = e.clientX, startY = e.clientY, startSize = s.z || 6, startRotation = s.r || 0;
-  const rect = wrap.getBoundingClientRect(), cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
   const bounds = stickerLayer.getBoundingClientRect();
   const startXpct = (cx + scrollX - bounds.left) / bounds.width * 100, startYpx = cy + scrollY;
   const startAngle = Math.atan2(startY - cy, startX - cx) * 180 / Math.PI;
@@ -621,6 +641,7 @@ function initSongs() {
   if (!list.length) return;
   const player = $('#music'), tab = $('#musicTab'), audio = $('#songAudio'), select = $('#songSelect'), cover = $('#songCover');
   const seek = $('#songSeek'), currentTime = $('#songCurrentTime'), durationTime = $('#songDuration');
+  $('#songCount').textContent = `${list.length} songs`;
   tab.hidden = false;
   tab.onclick = () => { player.hidden = false; tab.hidden = true; renderStk(); };
   $('#musicClose').onclick = () => { player.hidden = true; tab.hidden = false; renderStk(); };
@@ -670,12 +691,6 @@ function initSongs() {
   }
   select.onchange = () => choose(Number(select.value), false);
   $('#songPlay').onclick = () => { if (audio.paused) play(); else audio.pause(); };
-  $('#songBack').onclick = () => {
-    if (audio.src && Number.isFinite(audio.currentTime)) {
-      audio.currentTime = Math.max(0, audio.currentTime - 7);
-      updateProgress();
-    }
-  };
   $('#songNext').onclick = () => { const i = (select.selectedIndex + 1) % list.length; select.value = i; choose(i, true); };
   $('#songStop').onclick = () => { audio.pause(); audio.currentTime = 0; $('#songStatus').textContent = 'stopped'; };
   seek.oninput = () => {
@@ -688,49 +703,224 @@ function initSongs() {
   audio.onloadedmetadata = updateProgress;
   audio.ondurationchange = updateProgress;
   audio.onplay = () => {
+    document.body.classList.add('is-playing');
     $('#songStatus').textContent = 'now playing';
     $('#songPlay').textContent = 'pause';
     $('#songPlay').setAttribute('aria-label', 'pause song');
   };
   audio.onpause = () => {
+    document.body.classList.remove('is-playing');
     $('#songPlay').textContent = 'play';
     $('#songPlay').setAttribute('aria-label', 'play song');
     if (audio.currentTime > 0) $('#songStatus').textContent = 'paused';
   };
   audio.onended = () => {
+    document.body.classList.remove('is-playing');
     $('#songStatus').textContent = 'finished';
     $('#songPlay').textContent = 'play';
     $('#songPlay').setAttribute('aria-label', 'play song');
     updateProgress();
   };
-  audio.onerror = () => { $('#songStatus').textContent = 'could not play this song'; };
+  audio.onerror = () => { document.body.classList.remove('is-playing'); $('#songStatus').textContent = 'could not play this song'; };
   select.value = '0'; choose(0, false);
 }
 
 /* ---------- home + little details ---------- */
 function home() {
   const h = new Date().getHours(), m = manifest;
-  $('#hello').textContent = (h < 5 ? 'still up? 🌙' : h < 12 ? 'good morning ☀️' : h < 18 ? 'hi there 🌿' : 'good evening 🌙') + ' welcome to our corner.';
+  $('#hello').textContent = h < 5 ? 'still up?' : h < 12 ? 'good morning' : h < 18 ? 'hi there' : 'good evening';
   const notes = C.notes || [];
-  if (notes.length) $('#note').textContent = '“' + notes[Math.floor(Date.now() / 864e5) % notes.length] + '”';
-  $('#counts').textContent = `${m.gallery.length} drawings · ${m.screenshots.length} bits of nonsense · ${m.letters.length} letters`;
+  $('#note').textContent = notes.length ? '“' + notes[Math.floor(Date.now() / 864e5) % notes.length] + '”' : 'a quiet place for everything we want to keep.';
+  $('#homeDrawingsCount').textContent = `${imagesFor('gallery').length} files`;
   const days = [];
   if (C.since) days.push(`${Math.floor((Date.now() - new Date(C.since)) / 864e5)} days of us 💜`);
-  if (C.birthday) {
-    const n = new Date(), [mo, d] = C.birthday.split('-').map(Number); let t = new Date(n.getFullYear(), mo - 1, d);
-    if (t < new Date(n.getFullYear(), n.getMonth(), n.getDate())) t = new Date(n.getFullYear() + 1, mo - 1, d);
-    const left = Math.round((t - new Date(n.getFullYear(), n.getMonth(), n.getDate())) / 864e5);
-    days.push(left ? `${left} days until the birthday 🎂` : 'HAPPY BIRTHDAY 🎂🎉');
-  }
   $('#days').textContent = days.join('  ·  ');
+  const birthdayCountdown = $('#birthdayCountdown'), birthdayDate = $('#birthdayDate');
+  const birthday = /^(\d{1,2})-(\d{1,2})$/.exec(C.birthday || '');
+  const month = birthday ? Number(birthday[1]) : 0, date = birthday ? Number(birthday[2]) : 0;
+  const checkDate = birthday && new Date(2000, month - 1, date);
+  if (!birthday || checkDate.getMonth() !== month - 1 || checkDate.getDate() !== date) {
+    birthdayCountdown.textContent = 'ideas welcome';
+    birthdayDate.textContent = 'Add a birthday date in docs/config.js when you’re ready.';
+  } else {
+    const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    let year = now.getFullYear(), next;
+    do { next = new Date(year++, month - 1, date); }
+    while (next.getMonth() !== month - 1 || next.getDate() !== date || next < today);
+    const left = Math.round((next - today) / 864e5);
+    birthdayCountdown.textContent = left ? `${left} days to go` : 'It’s birthday time!';
+    birthdayDate.textContent = `Next up: ${next.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}`;
+  }
+  const featuredDrawing = imagesFor('gallery')[0], image = $('#heroFeaturedImg');
+  image.hidden = !featuredDrawing;
+  $('#heroImgTag').textContent = featuredDrawing ? [featuredDrawing.title, featuredDrawing.date].filter(Boolean).join(' · ') : 'our favorite frame';
+  if (featuredDrawing) {
+    image.alt = featuredDrawing.title || 'A drawing from our gallery';
+    imgUrl(featuredDrawing, '-t').then((url) => { image.src = url; })
+      .catch((error) => { image.hidden = true; console.warn('Could not load the featured drawing', error); });
+  } else {
+    image.removeAttribute('src');
+  }
+  renderHomeGallery();
+  renderHomeNonsense();
   storageBar();
+}
+function renderHomeGallery() {
+  const host = $('#homeGalleryPreview');
+  if (!host || !manifest) return;
+  host.replaceChildren();
+  const items = imagesFor('gallery').slice(0, 2);
+  if (!items.length) {
+    const empty = document.createElement('button');
+    empty.type = 'button'; empty.dataset.view = 'gallery'; empty.className = 'home-polaroid flex min-h-36 items-center justify-center text-2xl text-majorelle';
+    empty.onclick = () => switchView('gallery');
+    empty.textContent = '+';
+    const caption = document.createElement('span'); caption.className = 'absolute bottom-3 z-10 font-mono text-[10px] text-ink'; caption.textContent = 'add a drawing';
+    empty.append(caption); host.append(empty); return;
+  }
+  items.forEach((it) => {
+    const card = document.createElement('button'), image = new Image(), caption = document.createElement('span');
+    card.type = 'button'; card.dataset.view = 'gallery'; card.className = 'home-polaroid';
+    card.onclick = () => switchView('gallery');
+    image.alt = it.title || 'Gallery drawing'; image.loading = 'lazy';
+    caption.className = 'home-caption'; caption.textContent = it.title || 'untitled';
+    card.append(image, caption); host.append(card);
+    imgUrl(it, '-t').then((url) => { image.src = url; })
+      .catch((error) => { image.alt = 'Could not load drawing'; console.warn('Could not load a home gallery preview', error); });
+  });
+}
+function renderHomeNonsense() {
+  const host = $('#nonsense-pill-list');
+  if (!host || !manifest) return;
+  const saved = [...S.nns.values()].slice(-4).reverse();
+  const photos = imagesFor('screenshots').slice(0, 4);
+  host.replaceChildren();
+  const form = document.createElement('form'), input = document.createElement('input'), submit = document.createElement('button'), icon = document.createElement('span'), status = document.createElement('p');
+  form.className = 'easter-egg-form';
+  input.type = 'text'; input.maxLength = 80; input.autocomplete = 'off'; input.spellcheck = false;
+  input.placeholder = 'search a little secret…'; input.setAttribute('aria-label', 'Try an easter egg code');
+  icon.textContent = '⌕'; icon.setAttribute('aria-hidden', 'true');
+  submit.type = 'submit'; submit.textContent = '↗'; submit.setAttribute('aria-label', 'Try code');
+  status.className = 'easter-egg-status'; status.setAttribute('role', 'status'); status.hidden = true;
+  form.append(icon, input, submit);
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    const code = input.value.trim().toLocaleLowerCase();
+    const eggs = C.easterEggs && typeof C.easterEggs === 'object' && !Array.isArray(C.easterEggs) ? C.easterEggs : {};
+    const match = Object.entries(eggs).find(([word]) => word.trim().toLocaleLowerCase() === code);
+    if (match && typeof match[1] === 'string' && match[1].trim()) {
+      status.hidden = true;
+      input.value = '';
+      openNonsenseNote('A little secret', match[1]);
+    } else {
+      status.textContent = Object.keys(eggs).length ? 'Nothing tucked away under that word yet.' : 'No little codes set up yet — more secrets later.';
+      status.hidden = false;
+    }
+  };
+  host.append(form, status);
+  const entries = saved.length ? saved.map((n) => ({ title: n.text, open: () => openNonsenseNote('Saved thought', n.text) }))
+    : photos.map((p) => ({ title: p.title || 'saved moment', open: () => switchView('screenshots') }));
+  const colors = ['pill-alice', 'pill-wisteria', 'pill-majorelle', 'pill-orchid'];
+  entries.forEach((entry, i) => {
+    const button = document.createElement('button'), marker = document.createElement('span'), text = document.createElement('span');
+    button.type = 'button'; button.className = `w-full ${colors[i % colors.length]} flex items-center gap-3 rounded-full px-4 py-3 text-left text-xs shadow-sm transition-transform hover:translate-x-1`;
+    marker.className = 'shrink-0 font-bold'; marker.textContent = '♡';
+    text.className = 'truncate font-semibold'; text.textContent = entry.title;
+    button.append(marker, text); button.onclick = entry.open; host.append(button);
+  });
+}
+function showModal(title, content) {
+  $('#modalTitle').textContent = title;
+  const body = $('#modalBody'); body.replaceChildren();
+  if (typeof content === 'string') body.textContent = content;
+  else body.append(content);
+  $('#modalBackdrop').classList.remove('hidden');
+}
+function closeModal() { $('#modalBackdrop').classList.add('hidden'); }
+function openNonsenseNote(title, text) {
+  const p = document.createElement('p');
+  p.className = 'rounded-2xl border border-majorelle/15 bg-white/80 p-4 font-hand text-2xl leading-snug text-ink';
+  p.textContent = text;
+  showModal(title, p);
+}
+function addNewNonsensePrompt() {
+  const form = document.createElement('form'), input = document.createElement('textarea'), button = document.createElement('button');
+  form.className = 'grid gap-3'; input.rows = 4; input.maxLength = 500; input.required = true;
+  input.placeholder = 'write a little thought...'; input.className = 'w-full rounded-xl border border-majorelle/25 bg-white p-3 text-sm text-ink';
+  button.type = 'submit'; button.className = 'rounded-xl bg-majorelle px-4 py-2.5 text-sm font-semibold text-white hover:bg-orchid'; button.textContent = 'save to our corner';
+  form.append(input, button);
+  form.onsubmit = (e) => { e.preventDefault(); saveNonsense(input.value); };
+  showModal('Add a bit of nonsense', form); input.focus();
+}
+function saveNonsense(text) {
+  const value = (text || '').trim().slice(0, 500);
+  if (!value) return;
+  const item = { t: 'nns', u: crypto.randomUUID(), text: value, when: today() };
+  S.nns.set(item.u, item); keepNns(); renderNonsense(); renderHomeNonsense(); closeModal();
+  if (live) send(item);
+}
+function renderNonsense() {
+  const board = $('#nonsense-board');
+  if (!board) return;
+  board.querySelectorAll('[data-user-note]').forEach((el) => el.remove());
+  [...S.nns.values()].forEach((note, i) => {
+    const card = document.createElement('article'), del = document.createElement('button'), stamp = document.createElement('div'), label = document.createElement('span'), marker = document.createElement('span'), text = document.createElement('p');
+    card.className = 'sticky space-y-1.5 p-4'; card.dataset.userNote = '1'; card.style.transform = `rotate(${i % 2 ? .9 : -.8}deg)`;
+    del.type = 'button'; del.className = 'del'; del.title = 'Delete this thought'; del.setAttribute('aria-label', 'Delete this thought'); del.textContent = '×';
+    del.onclick = () => { if (!confirm('Delete this note for both of you?')) return; S.nns.delete(note.u); keepNns(); renderNonsense(); renderHomeNonsense(); if (live) send({ t: 'nndel', u: note.u }); };
+    stamp.className = 'flex items-center justify-between pr-6 font-mono text-[10px] text-dusk'; label.textContent = `NEW ENTRY · ${note.when || ''}`; marker.textContent = '♡'; stamp.append(label, marker);
+    text.className = 'font-hand text-2xl leading-snug text-ink'; text.textContent = note.text;
+    card.append(del, stamp, text); board.prepend(card);
+  });
+}
+function randomThought() {
+  const thoughts = [
+    'the moon looks better when someone is thinking about the same one.',
+    'tiny rituals > big plans. keep the tiny ones.',
+    'if a day was only quiet, it still counts.',
+    'save the song that sounds like the evening.',
+    'sunsets are just the sky showing off for whoever is looking.'
+  ];
+  const thought = thoughts[Math.floor(Math.random() * thoughts.length)];
+  const wrap = document.createElement('div'), p = document.createElement('p'), button = document.createElement('button');
+  wrap.className = 'grid gap-3'; p.className = 'rounded-2xl border border-majorelle/15 bg-white/80 p-4 font-hand text-2xl leading-snug text-ink'; p.textContent = thought;
+  button.type = 'button'; button.className = 'rounded-xl bg-majorelle px-4 py-2.5 text-sm font-semibold text-white hover:bg-orchid'; button.textContent = 'keep this thought'; button.onclick = () => saveNonsense(thought);
+  wrap.append(p, button); showModal('A random thought', wrap);
+}
+function openWishesModal() {
+  const wrap = document.createElement('div'), list = document.createElement('div'), form = document.createElement('form'), input = document.createElement('input'), add = document.createElement('button');
+  wrap.className = 'space-y-3';
+  list.className = 'space-y-2';
+  if (!wishes.length) { const empty = document.createElement('p'); empty.className = 'rounded-xl bg-white/80 p-3 text-sm text-dusk'; empty.textContent = 'No wishes written down yet.'; list.append(empty); }
+  wishes.forEach((wish, i) => {
+    const row = document.createElement('div'), label = document.createElement('span'), remove = document.createElement('button');
+    row.className = 'flex items-center gap-3 rounded-xl border border-majorelle/15 bg-white/80 p-3 text-sm text-ink';
+    label.className = 'flex-1'; label.textContent = wish;
+    remove.type = 'button'; remove.className = 'rounded-full px-2 text-dusk hover:bg-blush hover:text-white'; remove.textContent = '×'; remove.setAttribute('aria-label', 'Remove wish');
+    remove.onclick = () => { wishes.splice(i, 1); ls.set('pp-wishes', JSON.stringify(wishes)); openWishesModal(); };
+    row.append(label, remove); list.append(row);
+  });
+  form.className = 'flex gap-2'; input.maxLength = 180; input.required = true; input.placeholder = 'add a little wish...'; input.className = 'min-w-0 flex-1 rounded-xl border border-majorelle/25 bg-white px-3 py-2 text-sm text-ink';
+  add.type = 'submit'; add.className = 'rounded-xl bg-majorelle px-4 py-2 text-sm font-semibold text-white'; add.textContent = 'add';
+  form.append(input, add);
+  form.onsubmit = (e) => { e.preventDefault(); const value = input.value.trim(); if (!value) return; wishes.push(value); ls.set('pp-wishes', JSON.stringify(wishes)); openWishesModal(); };
+  wrap.append(list, form); showModal('Our wishes', wrap);
+}
+function tickClock() {
+  const time = new Date().toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).toLowerCase();
+  $('#clockChip').textContent = '◷ ' + time;
+  $('#heroClock').textContent = time + ' // 6A4DD4';
+}
+function toggleBlinds() {
+  const down = document.body.classList.toggle('blinds-down');
+  $('#blindsBtn').textContent = down ? '☰ open the blinds' : '☰ pull the blinds';
 }
 function rain(list) {
   for (let i = 0; i < 28; i++) setTimeout(() => {
     const s = document.createElement('span'); s.className = 'fall'; s.textContent = list[i % list.length]; s.style.left = Math.random() * 98 + 'vw'; document.body.append(s); setTimeout(() => s.remove(), 3200);
   }, i * 90);
 }
-$('#logo').onclick = () => rain(['💜', '✨', '🌿']);                      // click the title
+$('#logo').onclick = () => rain(['💜', '🌿', '🌼']);                      // click the title
 const code = 'ArrowUp,ArrowUp,ArrowDown,ArrowDown,ArrowLeft,ArrowRight,ArrowLeft,ArrowRight'.split(','); let ki = 0;
 addEventListener('keydown', (e) => { ki = e.key === code[ki] ? ki + 1 : 0; if (ki === code.length) { ki = 0; rain(['🐸', '🍄', '🦋', '🌙']); } }); // secret
 const title = document.title; document.addEventListener('visibilitychange', () => { if ($('#app').hidden) return; document.title = document.hidden ? 'come back 🌙' : 'A Little Place'; });
@@ -760,6 +950,7 @@ async function start() {
   $('#app').hidden = false; document.title = 'A Little Place';
   if (started) return;
   started = true;
+  document.body.dataset.theme = 'home';
   await decorate();
   $('#lf').value = ls.get('pp-from') || ''; buildPalette();
   stickerLayer = document.createElement('div'); stickerLayer.id = 'stickerLayer';
@@ -790,9 +981,9 @@ async function start() {
   if (!$('#liveSt')) { const st = document.createElement('small'); st.id = 'liveSt'; $('header').after(st); }
   const missing = ['url', 'key', 'email'].filter((name) => !C[name]);
   setSt(live ? 'live: connecting…' : `live is off: add ${missing.join(', ')} in docs/config.js`, live);
-  home(); grid('gallery'); grid('screenshots'); renderLetters(); renderSaved(); window.mcInit && window.mcInit({ dec, manifest, D }); window.mcBoot && window.mcBoot(gifts().find((g) => g.kind === 'minecraft'), { dec, manifest, D });
-  if (live) { mkUp('gallery'); poll(); setInterval(() => { if (!document.hidden) poll(); }, 8000); }
-  else { $('#paint').hidden = true; $('#lform').closest('details').hidden = true; }
+  home(); grid('gallery'); grid('screenshots'); renderLetters(); renderSaved(); renderNonsense(); tickClock(); setInterval(tickClock, 30000); window.mcInit && window.mcInit({ dec, manifest, D }); window.mcBoot && window.mcBoot(gifts().find((g) => g.kind === 'minecraft'), { dec, manifest, D });
+  if (live) { $('#paintDock').hidden = false; $('#paintTab').hidden = false; mkUp('gallery'); poll(); setInterval(() => { if (!document.hidden) poll(); }, 8000); }
+  else { $('#paintDock').hidden = true; $('#paintTab').hidden = true; $('#lform').closest('details').hidden = true; }
 }
 $('#lform').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -800,10 +991,26 @@ $('#lform').addEventListener('submit', (e) => {
   S.letters.set(o.u, o); renderLetters(); send(o); ls.set('pp-from', o.from); e.target.reset(); $('#lf').value = o.from;
 });
 $$('[data-view]').forEach((b) => b.addEventListener('click', () => {
-  $$('nav button[data-view]').forEach((x) => x.classList.toggle('on', x.dataset.view === b.dataset.view));
-  $$('.view').forEach((v) => v.hidden = v.id !== 'v-' + b.dataset.view);
-  curView = b.dataset.view; renderStk(); if (curView === 'canvas') redraw(); window.mcView && window.mcView(curView);
+  switchView(b.dataset.view);
 }));
+function switchView(name) {
+  const views = ['home', 'gallery', 'screenshots', 'stuff'];
+  if (!views.includes(name)) return;
+  views.forEach((view) => { $('#v-' + view).hidden = view !== name; });
+  $$('nav button[data-view]').forEach((button) => {
+    const active = button.dataset.view === name;
+    button.classList.toggle('on', active);
+    button.classList.toggle('is-active', active);
+  });
+  curView = name;
+  document.body.dataset.theme = ({ home: 'home', gallery: 'drawings', screenshots: 'nonsense', stuff: 'stuff' })[name];
+  renderStk();
+  if (curView === 'canvas') redraw();
+  window.mcView && window.mcView(curView);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeModal(); });
+$('#modalBackdrop').addEventListener('click', (event) => { if (event.target === $('#modalBackdrop')) closeModal(); });
 $('#lbClose').onclick = () => $('#lb2').close();
 $('#lb2').addEventListener('click', (e) => { if (e.target.id === 'lb2') $('#lb2').close(); });
 $('#lb2').addEventListener('close', renderStk);

@@ -45,4 +45,6 @@ Never put a `service_role` key anywhere in this project.
 Put audio files in `content/songs/` (`mp3`, `m4a`, `aac`, `ogg`, `oga`, `wav`, `flac`, or `webm`).
 The filename becomes the displayed title. For cover art, add an image with the same filename,
 such as `song-name.mp3` and `song-name.jpg`. Run `npm run build` to encrypt and include the songs;
-the player loads audio only after someone presses play.
+files larger than 900 KiB are converted to mono Opus and the bitrate is lowered as needed to keep
+the encrypted file under 1 MB. Smaller files keep their original format. The player loads audio
+only after someone presses play.
